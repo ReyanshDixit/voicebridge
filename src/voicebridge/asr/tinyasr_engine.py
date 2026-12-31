@@ -1,10 +1,10 @@
+import importlib
 from pathlib import Path
-from typing import Optional
+from typing import Any
 
 import numpy as np
 
 from voicebridge.logging_setup import get_logger
-
 
 log = get_logger(__name__)
 
@@ -13,10 +13,9 @@ class ASRError(RuntimeError):
     pass
 
 
-def _import_tinyasr():
+def _import_tinyasr() -> Any:
     try:
-        import tinyasr  # type: ignore
-        return tinyasr
+        return importlib.import_module("tinyasr")
     except ImportError as exc:
         raise ASRError(
             "tinyasr package not installed. Run: pip install -e '.[asr]'"
@@ -24,19 +23,34 @@ def _import_tinyasr():
 
 
 class ASREngine:
-    def __init__(self, model_path: Optional[Path] = None, language: Optional[str] = None) -> None:
+    def __init__(self, model_path: Path | None = None, language: str | None = None) -> None:
         self.model_path = model_path
         self.language = language
-        self._api = None
+        self._api: Any = None
 
     def _ensure(self) -> None:
         if self._api is not None:
             return
         mod = _import_tinyasr()
+        if self.model_path is None:
+            self.model_path = self._ensure_models()
         kwargs = {}
         if self.model_path is not None:
             kwargs["model_path"] = str(self.model_path)
         self._api = mod.TinyASR(**kwargs)
+
+    def _ensure_models(self) -> Path | None:
+        from voicebridge.config import models_dir
+
+        target = models_dir()
+        if any(target.iterdir()):
+            return target
+        try:
+            download_default_models(target)
+        except Exception as exc:
+            log.warning("tinyasr_auto_download_failed", error=str(exc))
+            return None
+        return target if any(target.iterdir()) else None
 
     def transcribe(self, pcm: bytes, sample_rate: int) -> str:
         self._ensure()

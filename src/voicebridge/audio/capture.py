@@ -1,7 +1,6 @@
+import contextlib
 import queue
-from typing import Optional
 
-import numpy as np
 import sounddevice as sd
 
 
@@ -10,12 +9,12 @@ class AudioCapture:
         self,
         sample_rate: int = 16000,
         block_size: int = 512,
-        device: Optional[int] = None,
+        device: int | None = None,
     ) -> None:
         self.sample_rate = sample_rate
         self.block_size = block_size
         self.device = device
-        self._stream: Optional[sd.InputStream] = None
+        self._stream: sd.InputStream | None = None
         self._queue: queue.Queue[bytes] = queue.Queue(maxsize=64)
 
     def start(self) -> None:
@@ -38,7 +37,7 @@ class AudioCapture:
         self._stream.close()
         self._stream = None
 
-    def read_frame(self, timeout: float = 0.5) -> Optional[bytes]:
+    def read_frame(self, timeout: float = 0.5) -> bytes | None:
         try:
             return self._queue.get(timeout=timeout)
         except queue.Empty:
@@ -47,14 +46,18 @@ class AudioCapture:
     def _callback(self, indata, frames, time_info, status) -> None:
         if status:
             return
-        try:
+        with contextlib.suppress(queue.Full):
             self._queue.put_nowait(bytes(indata))
-        except queue.Full:
-            pass
 
     def list_devices(self) -> list[dict]:
         result = []
         for idx, dev in enumerate(sd.query_devices()):
             if dev.get("max_input_channels", 0) > 0:
-                result.append({"index": idx, "name": dev["name"], "channels": dev["max_input_channels"]})
+                result.append(
+                    {
+                        "index": idx,
+                        "name": dev["name"],
+                        "channels": dev["max_input_channels"],
+                    }
+                )
         return result

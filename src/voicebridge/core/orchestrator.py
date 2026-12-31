@@ -1,7 +1,5 @@
 import asyncio
-import uuid
 from dataclasses import dataclass
-from typing import Awaitable, Callable
 
 from voicebridge.audio.capture import AudioCapture
 from voicebridge.audio.vad import VoiceActivityDetector
@@ -13,7 +11,6 @@ from voicebridge.core.state_machine import State, StateMachine
 from voicebridge.injection.base import TextInjector
 from voicebridge.logging_setup import get_logger
 from voicebridge.ui.preview_window import confirm_preview
-
 
 log = get_logger(__name__)
 
@@ -80,7 +77,6 @@ class Orchestrator:
             self._safe_transition(State.IDLE)
 
     async def _handle_trigger(self, event: Event) -> None:
-        correlation_id = event.correlation_id or uuid.uuid4().hex
         settings = load_settings()
         self._safe_transition(State.LISTENING)
         self.capture.start()
@@ -108,7 +104,8 @@ class Orchestrator:
         chunks: list[bytes] = []
         speech_started = False
         silent_frames = 0
-        max_silent_frames = int(self.vad.silence_seconds * self.capture.sample_rate / self.capture.block_size)
+        frames_per_second = self.capture.sample_rate / self.capture.block_size
+        max_silent_frames = int(self.vad.silence_seconds * frames_per_second)
         max_duration_frames = int(30 * self.capture.sample_rate / self.capture.block_size)
         for _ in range(max_duration_frames):
             frame = await loop.run_in_executor(None, self.capture.read_frame)

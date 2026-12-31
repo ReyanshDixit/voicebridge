@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from enum import Enum
 
 
@@ -25,7 +26,7 @@ TRANSITIONS: dict[State, set[State]] = {
 class StateMachine:
     def __init__(self) -> None:
         self._state = State.IDLE
-        self._listeners: list[callable] = []
+        self._listeners: list[Callable[[State, State], None]] = []
 
     @property
     def state(self) -> State:
@@ -42,7 +43,7 @@ class StateMachine:
         for listener in self._listeners:
             listener(previous, target)
 
-    def on_change(self, listener: callable) -> None:
+    def on_change(self, listener: Callable[[State, State], None]) -> None:
         self._listeners.append(listener)
 
     def reset(self) -> None:

@@ -1,5 +1,3 @@
-import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -18,8 +16,9 @@ def confirm_preview(result: PipelineResult) -> str | None:
 
 def _has_tkinter() -> bool:
     try:
-        import tkinter  # noqa: F401
-        return True
+        import tkinter
+
+        return tkinter is not None
     except Exception:
         return False
 

@@ -1,10 +1,8 @@
-from typing import Optional
 
 import numpy as np
 
-from voicebridge.asr.tinyasr_engine import _import_tinyasr, ASRError
+from voicebridge.asr.tinyasr_engine import ASRError, _import_tinyasr
 from voicebridge.logging_setup import get_logger
-
 
 log = get_logger(__name__)
 

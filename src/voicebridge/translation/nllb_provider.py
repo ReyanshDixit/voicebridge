@@ -1,8 +1,8 @@
-from typing import Optional
+
+from typing import Any
 
 from voicebridge.logging_setup import get_logger
 from voicebridge.translation.base import TranslationProvider
-
 
 log = get_logger(__name__)
 
@@ -10,8 +10,8 @@ log = get_logger(__name__)
 class NLLBProvider(TranslationProvider):
     def __init__(self, model_name: str = "facebook/nllb-200-distilled-600M") -> None:
         self.model_name = model_name
-        self._tokenizer = None
-        self._model = None
+        self._tokenizer: Any = None
+        self._model: Any = None
 
     def _ensure(self) -> None:
         if self._model is not None:

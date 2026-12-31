@@ -1,4 +1,4 @@
-import subprocess
+import contextlib
 import time
 
 import pyperclip
@@ -23,7 +23,5 @@ class MacOSInjector(TextInjector):
         self.keyboard.release(Key.cmd)
         time.sleep(0.05)
         if original:
-            try:
+            with contextlib.suppress(Exception):
                 pyperclip.copy(original)
-            except Exception:
-                pass

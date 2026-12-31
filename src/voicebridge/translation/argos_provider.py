@@ -1,6 +1,7 @@
+from typing import Any
+
 from voicebridge.logging_setup import get_logger
 from voicebridge.translation.base import TranslationProvider
-
 
 log = get_logger(__name__)
 
@@ -8,14 +9,15 @@ log = get_logger(__name__)
 class ArgosProvider(TranslationProvider):
     def __init__(self) -> None:
         self._loaded = False
-        self._argos = None
+        self._argos: Any = None
+        self._packages: Any = None
 
     def _ensure(self) -> None:
         if self._loaded:
             return
         try:
-            import argostranslate.translate as at
             import argostranslate.package as ap
+            import argostranslate.translate as at
             self._argos = at
             self._packages = ap
             self._loaded = True

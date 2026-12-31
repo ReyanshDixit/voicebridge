@@ -15,7 +15,10 @@ class MacOSContextProvider(ContextProvider):
         )
 
     def _active_window(self) -> str:
-        script = 'tell application "System Events" to get name of first application process whose frontmost is true'
+        script = (
+            'tell application "System Events" to get name of first '
+            "application process whose frontmost is true"
+        )
         try:
             out = subprocess.check_output(
                 ["osascript", "-e", script], timeout=1.5, stderr=subprocess.DEVNULL

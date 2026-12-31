@@ -1,3 +1,4 @@
+import contextlib
 import time
 
 import pyperclip
@@ -22,7 +23,5 @@ class WindowsInjector(TextInjector):
         self.keyboard.release(Key.ctrl)
         time.sleep(0.05)
         if original:
-            try:
+            with contextlib.suppress(Exception):
                 pyperclip.copy(original)
-            except Exception:
-                pass

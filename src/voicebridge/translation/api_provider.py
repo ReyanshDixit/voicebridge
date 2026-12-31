@@ -1,10 +1,10 @@
-from typing import Optional
+import time
+from collections.abc import Callable
 
 import httpx
 
 from voicebridge.logging_setup import get_logger
 from voicebridge.translation.base import TranslationProvider
-
 
 log = get_logger(__name__)
 
@@ -13,12 +13,18 @@ class APIProvider(TranslationProvider):
     def __init__(
         self,
         endpoint: str,
-        api_key: Optional[str] = None,
+        api_key: str | None = None,
         timeout: float = 10.0,
+        max_attempts: int = 3,
+        transport: httpx.BaseTransport | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.endpoint = endpoint
         self.api_key = api_key
         self.timeout = timeout
+        self.max_attempts = max(1, min(max_attempts, 3))
+        self.transport = transport
+        self.sleep = sleep
 
     def translate(self, text: str, source_language: str, target_language: str) -> str:
         headers = {"Content-Type": "application/json"}
@@ -30,8 +36,23 @@ class APIProvider(TranslationProvider):
             "target": target_language,
             "format": "text",
         }
-        with httpx.Client(timeout=self.timeout) as client:
-            response = client.post(self.endpoint, json=payload, headers=headers)
-            response.raise_for_status()
-            data = response.json()
-        return data.get("translatedText", "")
+        transport = self.transport or httpx.HTTPTransport(retries=3)
+        last_error: Exception | None = None
+        for attempt in range(self.max_attempts):
+            try:
+                with httpx.Client(timeout=self.timeout, transport=transport) as client:
+                    response = client.post(self.endpoint, json=payload, headers=headers)
+                    response.raise_for_status()
+                    data = response.json()
+                return str(data.get("translatedText", ""))
+            except (httpx.HTTPError, ValueError) as exc:
+                last_error = exc
+                log.warning(
+                    "api_translate_retry",
+                    attempt=attempt + 1,
+                    max_attempts=self.max_attempts,
+                    error=str(exc),
+                )
+                if attempt + 1 < self.max_attempts:
+                    self.sleep(0.1 * (2**attempt))
+        raise RuntimeError("translation API failed after retries") from last_error
