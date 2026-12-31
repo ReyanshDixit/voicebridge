@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import threading
 import time
 from collections.abc import Callable
@@ -159,16 +160,21 @@ def run_app() -> None:
     )
     tray.start()
 
+    started = asyncio.run_coroutine_threadsafe(orchestrator.start(), loop)
     try:
-        loop.run_until_complete(orchestrator.start())
+        while not started.done():
+            time.sleep(0.5)
     except KeyboardInterrupt:
         pass
     finally:
         watchdog.stop()
         hotkeys.stop()
         tray.stop()
+        with contextlib.suppress(Exception):
+            asyncio.run_coroutine_threadsafe(orchestrator.stop(), loop).result(timeout=2)
         capture.stop()
         loop.call_soon_threadsafe(loop.stop)
+        loop_thread.join(timeout=2)
 
 
 def run_settings_window() -> None:
