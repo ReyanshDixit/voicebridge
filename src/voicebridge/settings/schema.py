@@ -1,5 +1,5 @@
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 
 class Settings(BaseModel):
@@ -16,6 +16,13 @@ class Settings(BaseModel):
     preview_enabled: bool = True
     log_level: str = "INFO"
     theme: str = "system"
+
+    @field_validator("hotkey", mode="before")
+    @classmethod
+    def migrate_hotkey(cls, value: object) -> object:
+        if isinstance(value, str) and value.strip() in {"++space", "+space", ""}:
+            return "<ctrl>+<alt>+space"
+        return value
 
     class Config:
         extra = "ignore"

@@ -36,7 +36,7 @@ dependencies = [
     "rich>=13.7",
 ]
 [project.optional-dependencies]
-asr = ["tinyasr>=0.1.0"]
+asr = ["huggingface-hub>=0.23"]
 translate = ["argostranslate>=1.9"]
 dev = [
     "pytest>=8.2",
@@ -56,6 +56,8 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W", "UP", "B", "C4", "SIM"]
 ignore = ["N818"]
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["typer.Option"]
 [tool.mypy]
 python_version = "3.10"
 warn_unused_ignores = true
