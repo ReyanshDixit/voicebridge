@@ -1,5 +1,8 @@
 import asyncio
 import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
 
 from voicebridge.asr.language_id import LanguageIdentifier
 from voicebridge.asr.tinyasr_engine import ASREngine
@@ -17,30 +20,49 @@ from voicebridge.injection.windows_injector import WindowsInjector
 from voicebridge.logging_setup import get_logger
 from voicebridge.platform.detector import Platform, detect_platform
 from voicebridge.platform.permissions import ensure_accessibility, ensure_microphone
-from voicebridge.translation.api_provider import APIProvider
-from voicebridge.translation.argos_provider import ArgosProvider
+from voicebridge.translation import create_provider
 from voicebridge.translation.base import TranslationProvider
-from voicebridge.translation.nllb_provider import NLLBProvider
 from voicebridge.ui.settings_window import show_settings
 from voicebridge.ui.tray import TrayIcon
-
 
 log = get_logger(__name__)
 
 
 def _build_translator(settings) -> TranslationProvider | None:
-    provider = settings.translation_provider.lower()
-    if provider == "argos":
-        return ArgosProvider()
-    if provider == "nllb":
-        return NLLBProvider()
-    if provider == "api":
-        if not settings.api_endpoint:
-            log.warning("api_provider_no_endpoint")
-            return None
-        return APIProvider(settings.api_endpoint, settings.api_key or None)
-    log.warning("unknown_translation_provider", provider=provider)
-    return None
+    return create_provider(settings.translation_provider, settings)
+
+
+class Watchdog:
+    def __init__(
+        self,
+        on_stall: Callable[[], None],
+        stall_seconds: float = 60.0,
+        check_seconds: float = 5.0,
+    ) -> None:
+        self.on_stall = on_stall
+        self.stall_seconds = stall_seconds
+        self.check_seconds = check_seconds
+        self._heartbeat = time.monotonic()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def beat(self) -> None:
+        self._heartbeat = time.monotonic()
+
+    def start(self) -> None:
+        self.beat()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.check_seconds):
+            if time.monotonic() - self._heartbeat > self.stall_seconds:
+                log.warning("orchestrator_stalled", stall_seconds=self.stall_seconds)
+                self.beat()
+                self.on_stall()
 
 
 def _build_injector():
@@ -65,9 +87,9 @@ def run_app() -> None:
     settings = load_settings()
     if not ensure_microphone():
         log.warning("microphone_unavailable")
-    if detect_platform() in (Platform.MACOS_INTEL, Platform.MACOS_APPLE_SILICON):
-        if not ensure_accessibility():
-            log.warning("accessibility_not_granted")
+    macos = detect_platform() in (Platform.MACOS_INTEL, Platform.MACOS_APPLE_SILICON)
+    if macos and not ensure_accessibility():
+        log.warning("accessibility_not_granted")
 
     capture = AudioCapture(
         sample_rate=16000,
@@ -76,7 +98,7 @@ def run_app() -> None:
     )
     vad = VoiceActivityDetector(sample_rate=16000)
     asr = ASREngine(
-        model_path=settings.asr_model_path or None,
+        model_path=Path(settings.asr_model_path) if settings.asr_model_path else None,
     )
     lid = LanguageIdentifier()
     translator = _build_translator(settings)
@@ -98,6 +120,21 @@ def run_app() -> None:
     loop = asyncio.new_event_loop()
     loop_thread = threading.Thread(target=loop.run_forever, daemon=True)
     loop_thread.start()
+
+    def restart_orchestrator() -> None:
+        asyncio.run_coroutine_threadsafe(
+            orchestrator.submit(Event(type=EventType.CANCEL)),
+            loop,
+        )
+
+    watchdog = Watchdog(on_stall=restart_orchestrator)
+
+    def heartbeat() -> None:
+        watchdog.beat()
+        loop.call_later(10.0, heartbeat)
+
+    loop.call_soon_threadsafe(heartbeat)
+    watchdog.start()
 
     def trigger() -> None:
         asyncio.run_coroutine_threadsafe(
@@ -127,6 +164,7 @@ def run_app() -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        watchdog.stop()
         hotkeys.stop()
         tray.stop()
         capture.stop()
