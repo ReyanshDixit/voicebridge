@@ -14,7 +14,9 @@ class Platform(str, Enum):
 def detect_platform() -> Platform:
     system = sys.platform
     if system == "darwin":
-        return Platform.MACOS_APPLE_SILICON if platform.machine() == "arm64" else Platform.MACOS_INTEL
+        if platform.machine() == "arm64":
+            return Platform.MACOS_APPLE_SILICON
+        return Platform.MACOS_INTEL
     if system.startswith("win"):
         return Platform.WINDOWS
     if system.startswith("linux"):
