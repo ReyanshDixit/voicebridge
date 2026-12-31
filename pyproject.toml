@@ -36,7 +36,7 @@ dependencies = [
     "rich>=13.7",
 ]
 [project.optional-dependencies]
-asr = ["huggingface-hub>=0.23"]
+asr = ["tinyasr>=0.3.0", "huggingface-hub>=0.23"]
 translate = ["argostranslate>=1.9"]
 dev = [
     "pytest>=8.2",

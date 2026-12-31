@@ -16,6 +16,9 @@ class SettingsStore:
             return Settings()
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
+            hotkey = data.get("hotkey")
+            if isinstance(hotkey, str) and ("++" in hotkey or hotkey.strip() == "space"):
+                data["hotkey"] = "<ctrl>+<alt>+<space>"
             return Settings(**data)
         except Exception as exc:
             log.warning("settings_load_failed", error=str(exc), path=str(self.path))
