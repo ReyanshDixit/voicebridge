@@ -65,3 +65,4 @@ mypy_path = "src"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 addopts = "-q"
+markers = ["eval: golden-set ASR evaluation"]
