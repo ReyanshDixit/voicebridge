@@ -6,7 +6,7 @@ class Settings(BaseModel):
     schema_version: int = 1
     target_language: str = "en"
     source_language_override: str | None = None
-    hotkey: str = "<ctrl>+<alt>+space"
+    hotkey: str = "<ctrl>+<alt>+<space>"
     translation_provider: str = "argos"
     api_endpoint: str = ""
     api_key: str = ""
@@ -20,8 +20,24 @@ class Settings(BaseModel):
     @field_validator("hotkey", mode="before")
     @classmethod
     def migrate_hotkey(cls, value: object) -> object:
-        if isinstance(value, str) and value.strip() in {"++space", "+space", ""}:
-            return "<ctrl>+<alt>+space"
+        if isinstance(value, str) and ("++" in value or value.strip() in {"space", ""}):
+            return "<ctrl>+<alt>+<space>"
+        return value
+
+    @field_validator("hotkey")
+    @classmethod
+    def validate_hotkey(cls, value: str) -> str:
+        tokens = value.split("+")
+        for token in tokens:
+            if not token:
+                raise ValueError(f"malformed hotkey token in {value!r}")
+            if token.startswith("<") or token.endswith(">"):
+                if not (token.startswith("<") and token.endswith(">") and len(token) > 2):
+                    raise ValueError(f"malformed hotkey token {token!r} in {value!r}")
+            elif len(token) > 1:
+                raise ValueError(
+                    f"malformed hotkey token {token!r} in {value!r}; wrap special keys in <>"
+                )
         return value
 
     class Config:

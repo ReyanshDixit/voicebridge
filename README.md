@@ -46,3 +46,5 @@ Microphone, Accessibility (macOS), Input Monitoring (macOS).
 ## License
 
 MIT
+
+Note: argostranslate requires Python 3.10-3.12. On Intel macOS, ctranslate2 wheels only exist for older argostranslate versions; use Python 3.12 or an older argostranslate pin there.

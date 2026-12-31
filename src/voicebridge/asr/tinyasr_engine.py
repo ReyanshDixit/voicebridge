@@ -19,8 +19,8 @@ def _import_tinyasr() -> Any:
         return importlib.import_module("tinyasr")
     except ImportError as exc:
         raise ASRError(
-            "tinyasr is not published on PyPI and is not installed. "
-            "Install it from its source repository, or set "
+            "tinyasr is not installed. Install the asr extra with "
+            "pip install -e '.[asr]' (tinyasr>=0.3.0), or set "
             "VOICEBRIDGE_ASR_HF_REPO and run voicebridge download-models "
             "to fetch model packs from Hugging Face."
         ) from exc
@@ -86,8 +86,9 @@ def download_default_models(target: Path) -> None:
     repo_id = os.environ.get("VOICEBRIDGE_ASR_HF_REPO", "").strip()
     if not repo_id:
         raise ASRError(
-            "No ASR model source configured. tinyasr is not on PyPI: "
-            "install it from source, or set VOICEBRIDGE_ASR_HF_REPO to a "
+            "No download_models helper available and no ASR model source "
+            "configured. Manually place INT4 model packs in "
+            f"{target}, or set VOICEBRIDGE_ASR_HF_REPO to a "
             "Hugging Face model repository and install the asr extra "
             "with pip install -e '.[asr]', then retry download-models. "
             f"Models are expected under {target}."
