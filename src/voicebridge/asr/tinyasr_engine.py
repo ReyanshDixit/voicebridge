@@ -1,4 +1,5 @@
 import importlib
+import os
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +19,10 @@ def _import_tinyasr() -> Any:
         return importlib.import_module("tinyasr")
     except ImportError as exc:
         raise ASRError(
-            "tinyasr package not installed. Run: pip install -e '.[asr]'"
+            "tinyasr is not published on PyPI and is not installed. "
+            "Install it from its source repository, or set "
+            "VOICEBRIDGE_ASR_HF_REPO and run voicebridge download-models "
+            "to fetch model packs from Hugging Face."
         ) from exc
 
 
@@ -71,9 +75,28 @@ class ASREngine:
 
 
 def download_default_models(target: Path) -> None:
-    mod = _import_tinyasr()
     target.mkdir(parents=True, exist_ok=True)
-    if hasattr(mod, "download_models"):
+    try:
+        mod = _import_tinyasr()
+    except ASRError:
+        mod = None
+    if mod is not None and hasattr(mod, "download_models"):
         mod.download_models(str(target))
         return
-    log.warning("tinyasr_no_download_helper", hint="Manually fetch INT4 packs to target dir")
+    repo_id = os.environ.get("VOICEBRIDGE_ASR_HF_REPO", "").strip()
+    if not repo_id:
+        raise ASRError(
+            "No ASR model source configured. tinyasr is not on PyPI: "
+            "install it from source, or set VOICEBRIDGE_ASR_HF_REPO to a "
+            "Hugging Face model repository and install the asr extra "
+            "with pip install -e '.[asr]', then retry download-models. "
+            f"Models are expected under {target}."
+        )
+    try:
+        hub = importlib.import_module("huggingface_hub")
+    except ImportError as exc:
+        raise ASRError(
+            "huggingface-hub not installed. Run: pip install -e '.[asr]'"
+        ) from exc
+    hub.snapshot_download(repo_id=repo_id, local_dir=str(target))
+    log.info("asr_models_downloaded", repo=repo_id, target=str(target))
