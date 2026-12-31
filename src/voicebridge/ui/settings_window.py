@@ -29,9 +29,17 @@ def show_settings() -> None:
         fields[attr] = var
 
     add_text("Target language code (en, hi, es, ...)", settings.target_language, "target_language")
-    add_text("Source language override (blank for auto)", settings.source_language_override or "", "source_language_override")
+    add_text(
+        "Source language override (blank for auto)",
+        settings.source_language_override or "",
+        "source_language_override",
+    )
     add_text("Hotkey", settings.hotkey, "hotkey")
-    add_text("Translation provider (argos, nllb, api)", settings.translation_provider, "translation_provider")
+    add_text(
+        "Translation provider (argos, nllb, api)",
+        settings.translation_provider,
+        "translation_provider",
+    )
     add_text("API endpoint (if provider=api)", settings.api_endpoint, "api_endpoint")
     add_text("API key (if provider=api)", settings.api_key, "api_key")
     add_text("ASR model path (blank for default)", settings.asr_model_path, "asr_model_path")

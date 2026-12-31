@@ -1,11 +1,10 @@
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, Optional
 
 import pystray
 from PIL import Image, ImageDraw
 
 from voicebridge.logging_setup import get_logger
-
 
 log = get_logger(__name__)
 
@@ -16,7 +15,7 @@ class TrayIcon:
         on_trigger: Callable[[], None],
         on_settings: Callable[[], None],
         on_quit: Callable[[], None],
-        icon_path: Optional[Path] = None,
+        icon_path: Path | None = None,
     ) -> None:
         self.on_trigger = on_trigger
         self.on_settings = on_settings

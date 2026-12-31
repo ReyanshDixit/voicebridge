@@ -1,10 +1,19 @@
+import sys
+from unittest.mock import MagicMock
+
 import pytest
 
-from voicebridge.settings.schema import Settings
+for _name in ("sounddevice", "pynput", "pynput.keyboard", "pygetwindow", "pystray"):
+    try:
+        __import__(_name)
+    except Exception:
+        sys.modules[_name] = MagicMock()
 
 
 @pytest.fixture
 def default_settings():
+    from voicebridge.settings.schema import Settings
+
     return Settings()
 
 

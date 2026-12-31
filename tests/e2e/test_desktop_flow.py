@@ -1,4 +1,3 @@
-from voicebridge.core.pipeline import Pipeline
 from voicebridge.core.state_machine import State, StateMachine
 
 
