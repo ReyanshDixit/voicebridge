@@ -2,7 +2,6 @@ import sys
 
 from voicebridge.logging_setup import get_logger
 
-
 log = get_logger(__name__)
 
 
@@ -20,8 +19,11 @@ def ensure_accessibility() -> bool:
     if sys.platform != "darwin":
         return True
     try:
-        from ApplicationServices import AXIsProcessTrusted  # type: ignore
+        from ApplicationServices import AXIsProcessTrusted
         return bool(AXIsProcessTrusted())
     except Exception:
-        log.warning("accessibility_check_unavailable", hint="Grant Accessibility in System Settings")
+        log.warning(
+            "accessibility_check_unavailable",
+            hint="Grant Accessibility in System Settings",
+        )
         return False

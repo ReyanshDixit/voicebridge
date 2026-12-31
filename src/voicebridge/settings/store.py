@@ -1,10 +1,8 @@
 import json
 from pathlib import Path
-from typing import Any
 
 from voicebridge.logging_setup import get_logger
 from voicebridge.settings.schema import Settings
-
 
 log = get_logger(__name__)
 
