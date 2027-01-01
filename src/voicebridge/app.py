@@ -1,4 +1,5 @@
 import asyncio
+import concurrent.futures
 import contextlib
 import threading
 import time
@@ -121,12 +122,23 @@ def run_app() -> None:
     loop = asyncio.new_event_loop()
     loop_thread = threading.Thread(target=loop.run_forever, daemon=True)
     loop_thread.start()
+    started_holder: dict[str, concurrent.futures.Future] = {}
 
     def restart_orchestrator() -> None:
-        asyncio.run_coroutine_threadsafe(
-            orchestrator.submit(Event(type=EventType.CANCEL)),
-            loop,
-        )
+        capture.stop()
+        orchestrator.request_cancel()
+
+        def _recover() -> None:
+            orchestrator.recover_from_stall()
+            current = started_holder.get("task")
+            if current is None or current.done():
+                started_holder["task"] = asyncio.run_coroutine_threadsafe(
+                    orchestrator.start(),
+                    loop,
+                )
+            watchdog.beat()
+
+        loop.call_soon_threadsafe(_recover)
 
     watchdog = Watchdog(on_stall=restart_orchestrator)
 
@@ -160,9 +172,12 @@ def run_app() -> None:
     )
     tray.start()
 
-    started = asyncio.run_coroutine_threadsafe(orchestrator.start(), loop)
+    started_holder["task"] = asyncio.run_coroutine_threadsafe(orchestrator.start(), loop)
     try:
-        while not started.done():
+        while True:
+            current = started_holder.get("task")
+            if current is not None and current.done() and not orchestrator._running:
+                break
             time.sleep(0.5)
     except KeyboardInterrupt:
         pass
