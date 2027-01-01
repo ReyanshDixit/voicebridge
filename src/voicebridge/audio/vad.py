@@ -15,7 +15,10 @@ class VoiceActivityDetector:
     def is_speech(self, frame: bytes) -> bool:
         if not frame:
             return False
-        samples = np.frombuffer(frame, dtype=np.int16).astype(np.float32) / 32768.0
+        usable = frame if len(frame) % 2 == 0 else frame[:-1]
+        if not usable:
+            return False
+        samples = np.frombuffer(usable, dtype=np.int16).astype(np.float32) / 32768.0
         if samples.size == 0:
             return False
         energy = float(np.sqrt(np.mean(samples**2)))

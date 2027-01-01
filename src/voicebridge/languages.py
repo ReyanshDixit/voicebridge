@@ -230,3 +230,87 @@ def lid_languages(backend: str) -> tuple[str, ...]:
     if backend == "whisper":
         return WHISPER_LANGUAGE_CODES
     return WHISPER_LANGUAGE_CODES
+
+
+def normalize_language_codes(codes: list[str] | tuple[str, ...] | None) -> tuple[str, ...]:
+    cleaned: list[str] = []
+    for item in codes or ():
+        code = str(item).strip().lower()
+        if not code or code in {"auto", "detect"}:
+            continue
+        if code not in cleaned:
+            cleaned.append(code)
+    return tuple(cleaned)
+
+
+def intersect_languages(
+    allowed: list[str] | tuple[str, ...] | None,
+    supported: tuple[str, ...],
+) -> tuple[str, ...]:
+    selected = normalize_language_codes(allowed)
+    if not selected:
+        return ()
+    supported_set = set(supported)
+    return tuple(code for code in selected if code in supported_set)
+
+
+def pick_allowed_language(
+    detected: str | None,
+    allowed: list[str] | tuple[str, ...] | None,
+    fallback: str,
+    probabilities: list[tuple[str, float]] | tuple[tuple[str, float], ...] | None = None,
+) -> str:
+    selected = normalize_language_codes(allowed)
+    detected_code = (detected or "").strip().lower() or None
+    if not selected:
+        return detected_code or fallback
+    if detected_code and detected_code in selected:
+        return detected_code
+    if probabilities:
+        ranked = [
+            (str(code).strip().lower(), float(score))
+            for code, score in probabilities
+            if str(code).strip().lower() in selected
+        ]
+        if ranked:
+            ranked.sort(key=lambda item: item[1], reverse=True)
+            return ranked[0][0]
+    fallback_code = (fallback or "").strip().lower()
+    if fallback_code in selected:
+        return fallback_code
+    return selected[0]
+
+
+HINGLISH_MARKERS: tuple[str, ...] = (
+    "mera",
+    "meri",
+    "naam",
+    "hai",
+    "hain",
+    "kya",
+    "nahi",
+    "nahin",
+    "aap",
+    "tum",
+    "main",
+    "mein",
+    "hoon",
+    "hun",
+    "kaise",
+    "bahut",
+    "acha",
+    "accha",
+    "theek",
+    "namaste",
+    "namaskar",
+)
+
+
+def looks_like_hinglish(text: str) -> bool:
+    tokens = [part.strip(".,!?;:").lower() for part in (text or "").split() if part.strip()]
+    if len(tokens) < 2:
+        return False
+    if any("\u0900" <= char <= "\u097f" for char in text or ""):
+        return False
+    hits = sum(1 for token in tokens if token in HINGLISH_MARKERS)
+    return hits >= 2

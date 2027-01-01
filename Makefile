@@ -20,6 +20,7 @@ test:
 
 bench:
 	python scripts/benchmark_latency.py
+	python scripts/benchmark_idle.py --seconds 60 --max-cpu 3
 
 build:
 	python -m build

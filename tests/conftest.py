@@ -21,15 +21,15 @@ def disable_live_preview(monkeypatch, request):
     if "orchestrator" not in request.node.nodeid:
         return
     monkeypatch.setattr(
-        "voicebridge.core.orchestrator.LivePreview.start",
+        "voicebridge.ui.live_preview.LivePreview.start",
         lambda self: None,
     )
     monkeypatch.setattr(
-        "voicebridge.core.orchestrator.LivePreview.update",
+        "voicebridge.ui.live_preview.LivePreview.update",
         lambda self, text: None,
     )
     monkeypatch.setattr(
-        "voicebridge.core.orchestrator.LivePreview.close",
+        "voicebridge.ui.live_preview.LivePreview.close",
         lambda self: None,
     )
 

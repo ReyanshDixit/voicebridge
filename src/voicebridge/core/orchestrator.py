@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -14,10 +15,16 @@ from voicebridge.focus.base import FocusDetector, FocusTarget
 from voicebridge.focus.gating import should_inject, should_listen
 from voicebridge.injection.base import TextInjector
 from voicebridge.logging_setup import get_logger
-from voicebridge.ui.live_preview import LivePreview
-from voicebridge.ui.preview_window import confirm_preview
 
 log = get_logger(__name__)
+
+EVENT_QUEUE_MAXSIZE = 32
+
+
+def confirm_preview(result: PipelineResult) -> str | None:
+    from voicebridge.ui.preview_window import confirm_preview as preview
+
+    return preview(result)
 
 
 @dataclass
@@ -54,7 +61,7 @@ class Orchestrator:
         self.state = StateMachine()
         self._running = False
         self._busy = False
-        self._queue: asyncio.Queue[Event] = asyncio.Queue()
+        self._queue: asyncio.Queue[Event] = asyncio.Queue(maxsize=EVENT_QUEUE_MAXSIZE)
         self._cancel = threading.Event()
         self._session_task: asyncio.Task[None] | None = None
         self._injected: list[str] = []
@@ -80,7 +87,7 @@ class Orchestrator:
     async def stop(self) -> None:
         self._running = False
         self.request_cancel()
-        await self._queue.put(Event(type=EventType.CANCEL))
+        self._enqueue(Event(type=EventType.CANCEL))
 
     def request_cancel(self) -> None:
         self._cancel.set()
@@ -106,7 +113,22 @@ class Orchestrator:
         if event.type is EventType.TRIGGER and self._busy:
             log.info("trigger_ignored_busy")
             return
-        await self._queue.put(event)
+        self._enqueue(event)
+
+    def _enqueue(self, event: Event) -> None:
+        try:
+            self._queue.put_nowait(event)
+        except asyncio.QueueFull:
+            if event.type is EventType.CANCEL:
+                with contextlib.suppress(asyncio.QueueEmpty):
+                    self._queue.get_nowait()
+                try:
+                    self._queue.put_nowait(event)
+                    return
+                except asyncio.QueueFull:
+                    log.warning("orchestrator_queue_full", event_type=event.type.value)
+                    return
+            log.warning("orchestrator_queue_full", event_type=event.type.value)
 
     async def _loop(self) -> None:
         while self._running:
@@ -227,15 +249,24 @@ class Orchestrator:
         live = None
         streamed_text = None
         detected_language = settings.source_language_override
+        source_languages = list(settings.source_languages)
+        apply_languages = getattr(self.pipeline, "apply_source_languages", None)
+        if callable(apply_languages):
+            apply_languages(source_languages, settings.source_language_override)
         if asr is not None and callable(getattr(asr, "begin_live", None)):
             try:
-                asr.begin_live(settings.source_language_override)
+                live_language = settings.source_language_override
+                if live_language is None and len(source_languages) == 1:
+                    live_language = source_languages[0]
+                asr.begin_live(live_language)
             except Exception as exc:
                 log.warning("asr_live_start_failed", error=str(exc))
         live_preview_enabled = getattr(self.config, "live_preview", True)
         preview_enabled = getattr(settings, "preview_enabled", self.config.preview_enabled)
         auto_inject = getattr(settings, "auto_inject", self.config.auto_inject)
         if live_preview_enabled and preview_enabled and not auto_inject:
+            from voicebridge.ui.live_preview import LivePreview
+
             live = LivePreview(language=settings.target_language or "en")
             live.start()
         self.capture.start()
@@ -274,6 +305,7 @@ class Orchestrator:
                 source_language_override=settings.source_language_override,
                 source_text=streamed_text or None,
                 detected_language=detected_language,
+                source_languages=source_languages,
             ),
         )
         if self._cancel.is_set() or not self._focus_still_valid():
