@@ -14,6 +14,13 @@ from voicebridge.settings.schema import Settings
 
 
 def show_settings() -> None:
+    import sys
+
+    if sys.platform == "darwin":
+        from voicebridge.ui.macos_ui import show_macos_settings
+
+        show_macos_settings()
+        return
     root = tk.Tk()
     root.title("VoiceBridge Settings")
     root.geometry("560x720")

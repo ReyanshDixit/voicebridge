@@ -15,6 +15,7 @@ class Settings(BaseModel):
     enabled: bool = False
     target_language: str = "en"
     source_language_override: str | None = None
+    source_languages: list[str] = []
     favorite_languages: list[str] = list(DEFAULT_FAVORITES)
     hotkey: str = "<ctrl>+<alt>+<space>"
     translation_provider: str = "argos"
@@ -100,6 +101,20 @@ class Settings(BaseModel):
         if not is_known_source_language(code):
             raise ValueError(f"unsupported source language {value!r}")
         return code
+
+    @field_validator("source_languages")
+    @classmethod
+    def validate_source_languages(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for item in value:
+            code = str(item).strip().lower()
+            if not code or code in {"auto", "detect"}:
+                continue
+            if not is_known_source_language(code):
+                raise ValueError(f"unsupported source language {item!r}")
+            if code not in cleaned:
+                cleaned.append(code)
+        return cleaned
 
     @field_validator("favorite_languages")
     @classmethod

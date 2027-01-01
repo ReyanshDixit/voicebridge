@@ -53,3 +53,36 @@ jobs:
           pip install -e ".[dev,asr,whisper]"
       - name: ASR eval
         run: pytest -m eval
+  macos-ui:
+    timeout-minutes: 15
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,macos]"
+      - name: Construct AppKit UI
+        run: |
+          python - <<'PY'
+          from voicebridge.ui.macos_ui import construct_ui
+          ui = construct_ui()
+          assert ui["application"] is not None
+          assert ui["panel"] is not None
+          assert ui["menu"] is not None
+          assert ui["settings"] is not None
+          assert ui["permissions"] is not None
+          print("appkit-ui-ok")
+          PY
+  shellcheck:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install shellcheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: Shellcheck installer
+        run: shellcheck scripts/install_macos.sh

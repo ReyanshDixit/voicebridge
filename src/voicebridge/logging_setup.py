@@ -1,6 +1,7 @@
 import logging
 import logging.handlers
 import re
+import sys
 from pathlib import Path
 
 import structlog
@@ -38,7 +39,10 @@ def redact_event_dict(logger, method_name, event_dict):
 
 
 def default_log_file() -> Path:
-    directory = Path(user_log_dir("voicebridge"))
+    if sys.platform == "darwin":
+        directory = Path.home() / "Library" / "Logs" / "VoiceBridge"
+    else:
+        directory = Path(user_log_dir("voicebridge"))
     directory.mkdir(parents=True, exist_ok=True)
     return directory / "voicebridge.log"
 

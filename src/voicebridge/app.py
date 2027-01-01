@@ -5,6 +5,7 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from voicebridge.asr.factory import create_asr_engine, resolve_asr_backend
 from voicebridge.asr.language_id import LanguageIdentifier
@@ -27,6 +28,7 @@ from voicebridge.injection.macos_injector import MacOSInjector
 from voicebridge.injection.windows_injector import WindowsInjector
 from voicebridge.logging_setup import get_logger
 from voicebridge.platform.detector import Platform, detect_platform
+from voicebridge.platform.instance_lock import InstanceLock
 from voicebridge.platform.permissions import (
     ensure_accessibility,
     ensure_microphone,
@@ -106,6 +108,17 @@ def _build_context():
 
 
 def run_app() -> None:
+    lock = InstanceLock()
+    if not lock.acquire():
+        log.error("voicebridge_already_running")
+        return
+    try:
+        _run_app_locked()
+    finally:
+        lock.release()
+
+
+def _run_app_locked() -> None:
     settings = load_settings()
     if not ensure_microphone():
         log.warning("microphone_unavailable")
@@ -286,7 +299,12 @@ def run_app() -> None:
     if permission_message:
         tray.notify("VoiceBridge permissions", permission_message)
 
-    avatar = FloatingAvatar(
+    avatar_cls: type[Any] = FloatingAvatar
+    if macos:
+        from voicebridge.ui.macos_ui import MacOSAvatar
+
+        avatar_cls = MacOSAvatar
+    avatar = avatar_cls(
         on_toggle=toggle_enabled,
         on_settings=open_settings,
         on_language=set_language,
@@ -344,6 +362,15 @@ def run_app() -> None:
 
 
 def _show_permission_dialog(message: str) -> None:
+    if detect_platform() in (Platform.MACOS_INTEL, Platform.MACOS_APPLE_SILICON):
+        try:
+            from voicebridge.ui.macos_ui import show_permission_onboarding
+
+            show_permission_onboarding()
+            return
+        except Exception as exc:
+            log.warning("permission_dialog_failed", error=str(exc))
+            return
     try:
         import tkinter as tk
         from tkinter import messagebox

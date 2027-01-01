@@ -5,6 +5,16 @@ Turn VoiceBridge on, click a chat box, speak, and the translated text is typed i
 
 ## Quick Start
 
+On macOS, install or update and launch with one command:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ReyanshDixit/voicebridge/main/scripts/install_macos.sh | bash
+```
+
+The installer clones or fast-forwards `~/voicebridge`, creates a virtualenv with uv or python.org Python 3.12, installs the macOS extras, downloads models, prints the permission steps, and starts the app. Re-running the same command updates the checkout.
+
+From a local checkout:
+
 ```bash
 pip install -e ".[asr,whisper,translate,macos]"
 voicebridge download-models

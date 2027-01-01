@@ -25,7 +25,9 @@ def test_avatar_error_and_translating_dots() -> None:
 
 def test_app_permission_dialog(monkeypatch) -> None:
     from voicebridge.app import _show_permission_dialog
+    from voicebridge.platform.detector import Platform
 
+    monkeypatch.setattr("voicebridge.app.detect_platform", lambda: Platform.LINUX)
     monkeypatch.setattr(
         "tkinter.messagebox.showwarning",
         lambda title, message: None,

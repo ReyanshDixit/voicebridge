@@ -29,7 +29,8 @@ dependencies = [
     "pyperclip>=1.8.2",
     "pygetwindow>=0.0.9",
     "sounddevice>=0.4.6",
-    "numpy>=1.26",
+    "numpy>=1.26,<2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "numpy>=1.26; sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "httpx>=0.27",
     "platformdirs>=4.2",
     "typer>=0.12",
@@ -69,6 +70,8 @@ select = ["E", "F", "I", "N", "W", "UP", "B", "C4", "SIM"]
 ignore = ["N818"]
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["typer.Option"]
+[tool.ruff.lint.per-file-ignores]
+"src/voicebridge/ui/macos_ui.py" = ["N802"]
 [tool.mypy]
 python_version = "3.10"
 warn_unused_ignores = true
@@ -83,5 +86,6 @@ markers = ["eval: recorded-speech ASR evaluation"]
 [tool.coverage.run]
 source = ["voicebridge"]
 branch = false
+omit = ["src/voicebridge/ui/macos_ui.py"]
 [tool.coverage.report]
 show_missing = true
