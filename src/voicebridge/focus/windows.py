@@ -84,7 +84,10 @@ def _process_image_name(pid: int) -> str:
         import ctypes
         from ctypes import wintypes
 
-        kernel32 = ctypes.windll.kernel32
+        windll = getattr(ctypes, "windll", None)
+        if windll is None:
+            return ""
+        kernel32 = windll.kernel32
         handle = kernel32.OpenProcess(0x1000, False, int(pid))
         if not handle:
             return ""
@@ -117,7 +120,10 @@ def foreground_window_info() -> tuple[str, str, int]:
     try:
         import ctypes
 
-        user32 = ctypes.windll.user32
+        windll = getattr(ctypes, "windll", None)
+        if windll is None:
+            raise RuntimeError("windows user32 is unavailable")
+        user32 = windll.user32
         hwnd = user32.GetForegroundWindow()
         if hwnd:
             process_id = ctypes.c_ulong()
