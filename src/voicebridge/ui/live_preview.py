@@ -12,8 +12,6 @@ class LivePreview:
         self._closed = threading.Event()
         self._ready = threading.Event()
         self._thread: threading.Thread | None = None
-        self._root: Any = None
-        self._label: Any = None
         self._panel: Any = None
         self._lock = threading.Lock()
 
@@ -40,26 +38,11 @@ class LivePreview:
         if sys.platform == "darwin":
             self._close_appkit()
             return
-        root = self._root
-        if root is not None:
-            with contextlib.suppress(Exception):
-                root.after(0, self._quit_tk)
         thread = self._thread
         if thread is not None and thread is not threading.current_thread():
-            thread.join(timeout=2.0)
+            thread.join(timeout=1.0)
         if thread is None or not thread.is_alive():
             self._thread = None
-            self._root = None
-            self._label = None
-
-    def _quit_tk(self) -> None:
-        root = self._root
-        if root is None:
-            return
-        with contextlib.suppress(Exception):
-            root.quit()
-        with contextlib.suppress(Exception):
-            root.destroy()
 
     def _start_appkit(self) -> None:
         from voicebridge.ui.macos_ui import LivePartialPanel, call_on_main
@@ -107,41 +90,39 @@ class LivePreview:
         except Exception:
             self._ready.set()
             return
-        self._root = root
-        root.title("VoiceBridge - Listening")
-        root.geometry("520x180")
-        root.attributes("-topmost", True)
-        label = tk.Label(
-            root,
-            text="Listening...",
-            wraplength=480,
-            justify="left",
-            anchor="nw",
-        )
-        apply_script_font(label, self.language, size=13)
-        label.pack(fill="both", expand=True, padx=12, pady=12)
-        self._label = label
-        self._ready.set()
-
-        def poll() -> None:
-            if self._closed.is_set():
-                root.destroy()
-                return
-            with self._lock:
-                text = self._text
-            label.configure(text=text or "Listening...")
-            root.after(80, poll)
-
-        root.after(80, poll)
+        # Tcl must destroy the interpreter on the thread that created it.
+        # Keep widgets local and avoid a recursive closure retaining them until GC.
         try:
+            root.title("VoiceBridge - Listening")
+            root.geometry("520x180")
+            root.attributes("-topmost", True)
+            label = tk.Label(
+                root,
+                text="Listening...",
+                wraplength=480,
+                justify="left",
+                anchor="nw",
+            )
+            apply_script_font(label, self.language, size=13)
+            label.pack(fill="both", expand=True, padx=12, pady=12)
+            self._ready.set()
+            root.after(80, self._poll, root, label)
             root.mainloop()
-        except Exception:
+        except tk.TclError:
             return
         finally:
-            with contextlib.suppress(Exception):
+            with contextlib.suppress(tk.TclError):
                 root.destroy()
-            self._root = None
-            self._label = None
+            self._ready.set()
+
+    def _poll(self, root: Any, label: Any) -> None:
+        if self._closed.is_set():
+            root.quit()
+            return
+        with self._lock:
+            text = self._text
+        label.configure(text=text or "Listening...")
+        root.after(80, self._poll, root, label)
 
 
 def noop_partial(_: str) -> None:

@@ -174,6 +174,11 @@ def test_run_app_macos_wiring_skips_pystray(monkeypatch) -> None:
             callback()
 
         def run_forever(self, should_stop=None) -> None:
+            self.kwargs["on_toggle"]()
+            self.kwargs["on_language"]("hi")
+            self.kwargs["on_move"](12, 24)
+            self.kwargs["on_settings"]()
+            self.kwargs["on_quit"]()
             if should_stop is not None:
                 should_stop()
 
@@ -284,21 +289,7 @@ def test_run_app_macos_wiring_skips_pystray(monkeypatch) -> None:
     monkeypatch.setattr("voicebridge.app.show_settings", lambda: None)
     from voicebridge.app import run_app
 
-    holder: dict[str, FakeAvatar] = {}
-    original_init = FakeAvatar.__init__
-
-    def capture_init(self, **kwargs) -> None:
-        original_init(self, **kwargs)
-        holder["avatar"] = self
-
-    FakeAvatar.__init__ = capture_init  # type: ignore[method-assign]
     run_app()
-    avatar = holder["avatar"]
-    avatar.kwargs["on_toggle"]()
-    avatar.kwargs["on_language"]("hi")
-    avatar.kwargs["on_move"](12, 24)
-    avatar.kwargs["on_settings"]()
-    avatar.kwargs["on_quit"]()
     assert events["stopped"] is True
     assert events["tray_started"] is False
     assert events["scheduled"] is True

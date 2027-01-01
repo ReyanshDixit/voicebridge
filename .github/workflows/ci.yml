@@ -45,6 +45,9 @@ jobs:
         if: runner.os != 'macOS'
         run: |
           coverage run --source=voicebridge --omit='*/ui/macos_ui.py' -m pytest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          coverage combine
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           coverage report --fail-under=75 --show-missing --omit='*/ui/macos_ui.py'
   eval:
     timeout-minutes: 45
