@@ -22,6 +22,18 @@ def test_linux_focus_unlisted(monkeypatch) -> None:
     assert target.editable is False
 
 
+def test_linux_focus_active_title_fallback(monkeypatch) -> None:
+    detector = LinuxFocusDetector(allowlist=["Notes"])
+
+    def boom(*args, **kwargs):
+        raise FileNotFoundError("missing")
+
+    monkeypatch.setattr("voicebridge.focus.linux.subprocess.check_output", boom)
+    assert detector._active_title() == ""
+    target = detector.snapshot()
+    assert target.editable is False
+
+
 def test_platform_detectors_degrade_without_native_apis() -> None:
     mac = MacOSFocusDetector(allowlist=["Telegram"]).snapshot()
     win = WindowsFocusDetector(allowlist=["Telegram"]).snapshot()
