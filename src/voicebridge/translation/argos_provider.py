@@ -3,7 +3,11 @@ import threading
 from typing import Any
 
 from voicebridge.logging_setup import get_logger
-from voicebridge.translation.argos_runtime import get_argos_engine, install_stanza_stub
+from voicebridge.translation.argos_runtime import (
+    get_argos_engine,
+    install_argosmodel,
+    install_stanza_stub,
+)
 from voicebridge.translation.base import TranslationProvider
 from voicebridge.translation.quality import (
     has_translation_artifacts,
@@ -102,7 +106,7 @@ class ArgosProvider(TranslationProvider):
         for pkg in index:
             if pkg.from_code == source and pkg.to_code == target:
                 path = pkg.download()
-                self._packages.install_from_path(path)
+                install_argosmodel(path)
                 log.info("argos_package_installed", source=source, target=target)
                 get_argos_engine().clear()
                 return True

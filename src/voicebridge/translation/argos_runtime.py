@@ -2,6 +2,7 @@ import re
 import sys
 import threading
 import types
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,17 @@ def install_stanza_stub() -> None:
 
     stub.Pipeline = _unavailable  # type: ignore[attr-defined]
     sys.modules["stanza"] = stub
+
+
+def install_argosmodel(path: str | Path) -> None:
+    archive = Path(path)
+    if not zipfile.is_zipfile(archive):
+        raise RuntimeError(f"invalid Argos model archive: {archive}")
+    from argostranslate import settings
+
+    settings.package_data_dir.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(archive) as zipf:
+        zipf.extractall(path=settings.package_data_dir)
 
 
 def split_sentences(text: str) -> list[str]:

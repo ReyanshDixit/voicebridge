@@ -479,6 +479,29 @@ def test_language_id_helpers_and_no_api(monkeypatch) -> None:
     lid.warmup()
 
 
+def test_install_argosmodel_avoids_translate_import(tmp_path: Path, monkeypatch) -> None:
+    pytest.importorskip("argostranslate")
+    import sys
+    import zipfile
+
+    from argostranslate import settings
+
+    from voicebridge.translation.argos_runtime import install_argosmodel
+
+    archive = tmp_path / "toy.argosmodel"
+    with zipfile.ZipFile(archive, "w") as handle:
+        handle.writestr("toy_pair/metadata.json", "{}")
+    monkeypatch.setattr(settings, "package_data_dir", tmp_path / "packages")
+    sys.modules.pop("argostranslate.translate", None)
+    sys.modules.pop("torch", None)
+    install_argosmodel(archive)
+    assert (tmp_path / "packages" / "toy_pair" / "metadata.json").is_file()
+    assert "argostranslate.translate" not in sys.modules
+    assert "torch" not in sys.modules
+    with pytest.raises(RuntimeError, match="invalid"):
+        install_argosmodel(tmp_path / "missing.argosmodel")
+
+
 def test_real_argos_runtime_translates() -> None:
     pytest.importorskip("argostranslate")
     pytest.importorskip("ctranslate2")

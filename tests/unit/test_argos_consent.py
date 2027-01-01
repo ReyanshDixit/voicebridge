@@ -39,11 +39,16 @@ def test_argos_download_requires_consent() -> None:
     assert provider._packages.available[0].downloaded is False
 
 
-def test_argos_download_runs_after_consent() -> None:
+def test_argos_download_runs_after_consent(monkeypatch) -> None:
     provider = ArgosProvider(allow_download=True)
     provider._loaded = True
     packages = FakePackages()
     provider._packages = packages
     provider._argos = type("T", (), {"translate": staticmethod(lambda *args: "namaste")})()
+    monkeypatch.setattr(
+        "voicebridge.translation.argos_provider.install_argosmodel",
+        lambda path: packages.installed.append(packages.available[0]),
+    )
     assert provider.translate("hello", "en", "hi") == "namaste"
     assert packages.available[0].downloaded is True
+    assert packages.installed
