@@ -2,7 +2,7 @@ from voicebridge.focus.base import FocusTarget
 
 
 def app_is_allowlisted(app_name: str, allowlist: list[str] | tuple[str, ...]) -> bool:
-    needle = (app_name or "").strip().lower()
+    needle = str(app_name or "").strip().lower()
     if not needle:
         return False
     for item in allowlist:

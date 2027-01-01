@@ -29,15 +29,9 @@ def test_avatar_run_forever_main_thread() -> None:
 
 
 def test_settings_window_builds(monkeypatch) -> None:
-    import sys
     import tkinter as tk
 
-    from voicebridge.ui.settings_window import show_settings
-
-    if sys.platform == "darwin":
-        monkeypatch.setattr("voicebridge.ui.macos_ui.show_macos_settings", lambda: None)
-        show_settings()
-        return
+    from voicebridge.ui.settings_window import show_tk_settings
 
     def fake_mainloop(self) -> None:
         self.update_idletasks()
@@ -49,7 +43,7 @@ def test_settings_window_builds(monkeypatch) -> None:
         lambda: [{"index": 0, "name": "Mic", "channels": 1}],
     )
     try:
-        show_settings()
+        show_tk_settings()
     except Exception:
         return
 

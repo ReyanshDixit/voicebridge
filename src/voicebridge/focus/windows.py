@@ -6,6 +6,20 @@ from voicebridge.logging_setup import get_logger
 
 log = get_logger(__name__)
 
+def _window_title(active: Any) -> str:
+    if active is None:
+        return ""
+    if isinstance(active, str):
+        return active
+    raw = getattr(active, "title", "")
+    if callable(raw):
+        try:
+            raw = raw()
+        except Exception:
+            return ""
+    return str(raw or "")
+
+
 EDITABLE_CONTROLS = {
     "EditControl",
     "DocumentControl",
@@ -111,7 +125,7 @@ class WindowsFocusDetector(FocusDetector):
             import pygetwindow as gw
 
             active = gw.getActiveWindow()
-            title = active.title if active else ""
+            title = _window_title(active)
             return title, title, 0
         except Exception:
             return "", "", 0

@@ -87,9 +87,6 @@ class FloatingAvatar:
         self._ui_queue.put(callback)
 
     def _run(self) -> None:
-        if sys.platform == "darwin":
-            self._ready.set()
-            return
         try:
             import tkinter as tk
         except Exception:

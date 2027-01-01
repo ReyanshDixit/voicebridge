@@ -34,6 +34,22 @@ def test_linux_focus_active_title_fallback(monkeypatch) -> None:
     assert target.editable is False
 
 
+def test_windows_foreground_title_accepts_string_or_window() -> None:
+    from voicebridge.focus.windows import _window_title
+
+    class FakeWindow:
+        title = "Telegram Desktop"
+
+    class CallableTitle:
+        def title(self) -> str:
+            return "Notes"
+
+    assert _window_title(FakeWindow()) == "Telegram Desktop"
+    assert _window_title("Safari") == "Safari"
+    assert _window_title(CallableTitle()) == "Notes"
+    assert _window_title(None) == ""
+
+
 def test_platform_detectors_degrade_without_native_apis() -> None:
     mac = MacOSFocusDetector(allowlist=["Telegram"]).snapshot()
     win = WindowsFocusDetector(allowlist=["Telegram"]).snapshot()

@@ -21,6 +21,10 @@ def show_settings() -> None:
 
         show_macos_settings()
         return
+    show_tk_settings()
+
+
+def show_tk_settings() -> None:
     root = tk.Tk()
     root.title("VoiceBridge Settings")
     root.geometry("560x720")

@@ -11,8 +11,9 @@ def test_source_languages_are_normalized() -> None:
     assert settings.source_languages == ["hi", "en"]
 
 
-def test_permission_panes_cover_required_macos_grants() -> None:
+def test_permission_panes_cover_required_macos_grants(monkeypatch) -> None:
     assert set(PERMISSION_PANES) == {"Microphone", "Accessibility", "Input Monitoring"}
+    monkeypatch.setattr("voicebridge.platform.settings_urls.sys.platform", "linux")
     assert open_permission_pane("Microphone") is False
 
 

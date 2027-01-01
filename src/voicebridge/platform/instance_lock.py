@@ -37,8 +37,7 @@ class InstanceLock:
     def release(self) -> None:
         if self._fd is not None:
             with contextlib.suppress(OSError):
-                import fcntl
-
+                fcntl = importlib.import_module("fcntl")
                 fcntl.flock(self._fd, fcntl.LOCK_UN)
             with contextlib.suppress(OSError):
                 os.close(self._fd)
@@ -50,7 +49,7 @@ class InstanceLock:
                 handle.close()
 
     def _acquire_posix(self) -> bool:
-        import fcntl
+        fcntl = importlib.import_module("fcntl")
 
         fd = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o644)
         try:
