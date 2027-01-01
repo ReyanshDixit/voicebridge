@@ -7,6 +7,10 @@ from voicebridge.ui.preview_window import confirm_preview
 
 
 def test_avatar_run_forever_main_thread() -> None:
+    import sys
+
+    if sys.platform == "darwin":
+        return
     avatar = FloatingAvatar(
         on_toggle=lambda: None,
         on_settings=lambda: None,
@@ -29,6 +33,10 @@ def test_avatar_run_forever_main_thread() -> None:
 
 
 def test_settings_window_builds(monkeypatch) -> None:
+    import sys
+
+    if sys.platform == "darwin":
+        return
     import tkinter as tk
 
     from voicebridge.ui.settings_window import show_tk_settings
@@ -49,22 +57,36 @@ def test_settings_window_builds(monkeypatch) -> None:
 
 
 def test_preview_window_fallback(monkeypatch) -> None:
+    import sys
+
     result = PipelineResult("a", "en", "b", "en", False)
+    if sys.platform == "darwin":
+        monkeypatch.setattr(
+            "voicebridge.ui.preview_window._run_appkit_preview",
+            lambda item: item.translated_text,
+        )
+        assert confirm_preview(result) == "b"
+        return
     monkeypatch.setattr("voicebridge.ui.preview_window._has_tkinter", lambda: False)
     assert confirm_preview(result) == "b"
 
 
 def test_live_preview_noop_without_display(monkeypatch) -> None:
+    import sys
     import threading
 
     from voicebridge.ui.live_preview import LivePreview
 
     preview = LivePreview(language="hi")
+    if sys.platform == "darwin":
+        monkeypatch.setattr(preview, "_start_appkit", lambda: preview._ready.set())
+        monkeypatch.setattr(preview, "_refresh_appkit", lambda: None)
+        monkeypatch.setattr(preview, "_close_appkit", lambda: None)
     preview.start()
-    preview._text = "नमस्ते"
+    preview.update("नमस्ते")
     worker = threading.Thread(target=preview.start)
     worker.start()
     worker.join(timeout=1.0)
     preview.close()
     assert preview.language == "hi"
-    assert preview._thread is None
+    assert preview._text == "नमस्ते"

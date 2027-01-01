@@ -14,7 +14,9 @@ type:
 	mypy src
 
 test:
-	pytest --cov=voicebridge --cov-report=term-missing --cov-fail-under=75
+	pytest --cov=voicebridge --cov-report= --cov-fail-under=0
+	coverage combine || true
+	coverage report --fail-under=75 --show-missing
 
 bench:
 	python scripts/benchmark_latency.py

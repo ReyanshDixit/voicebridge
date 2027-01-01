@@ -45,6 +45,7 @@ macos = [
     "pyobjc-framework-ApplicationServices>=10.0; sys_platform=='darwin'",
     "pyobjc-framework-Cocoa>=10.0; sys_platform=='darwin'",
     "pyobjc-framework-Quartz>=10.0; sys_platform=='darwin'",
+    "pyobjc-framework-AVFoundation>=10.0; sys_platform=='darwin'",
 ]
 windows = [
     "uiautomation>=2.0.18; sys_platform=='win32'",
@@ -86,6 +87,6 @@ markers = ["eval: recorded-speech ASR evaluation"]
 [tool.coverage.run]
 source = ["voicebridge"]
 branch = false
-omit = ["src/voicebridge/ui/macos_ui.py"]
+parallel = true
 [tool.coverage.report]
 show_missing = true

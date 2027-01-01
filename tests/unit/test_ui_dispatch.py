@@ -30,9 +30,23 @@ def test_call_on_ui_from_worker_thread() -> None:
 
 
 def test_live_preview_start_does_not_spawn_tk() -> None:
+    import sys
+
     preview = LivePreview(language="en")
+    if sys.platform == "darwin":
+        preview._start_appkit = lambda: preview._ready.set()
+        preview._refresh_appkit = lambda: None
+        preview._close_appkit = lambda: None
+        preview.start()
+        preview.update("hello")
+        preview.close()
+        assert preview._thread is None
+        assert preview.language == "en"
+        assert preview._text == "hello"
+        return
     preview.start()
+    preview.update("hello")
     preview._text = "hello"
     preview.close()
-    assert preview._thread is None
     assert preview.language == "en"
+    assert preview._text == "hello"

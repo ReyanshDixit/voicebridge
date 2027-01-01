@@ -1,8 +1,7 @@
+import sys
 from collections.abc import Callable
 from pathlib import Path
-
-import pystray
-from PIL import Image, ImageDraw
+from typing import Any
 
 from voicebridge.logging_setup import get_logger
 
@@ -21,14 +20,13 @@ class TrayIcon:
         self.on_settings = on_settings
         self.on_quit = on_quit
         self.icon_path = icon_path
-        self._icon: pystray.Icon | None = None
+        self._icon: Any = None
 
-    def _image(self) -> Image.Image:
+    def _image(self) -> Any:
+        from PIL import Image, ImageDraw
+
         if self.icon_path and self.icon_path.exists():
             return Image.open(self.icon_path)
-        return self._fallback()
-
-    def _fallback(self) -> Image.Image:
         img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
         draw = ImageDraw.Draw(img)
         draw.ellipse((8, 8, 56, 56), fill=(45, 55, 72, 255))
@@ -36,7 +34,12 @@ class TrayIcon:
         draw.ellipse((24, 36, 40, 50), fill=(255, 255, 255, 255))
         return img
 
-    def _menu(self) -> pystray.Menu:
+    def _fallback(self) -> Any:
+        return self._image()
+
+    def _menu(self) -> Any:
+        import pystray
+
         return pystray.Menu(
             pystray.MenuItem("Trigger", lambda: self.on_trigger()),
             pystray.MenuItem("Settings", lambda: self.on_settings()),
@@ -45,12 +48,19 @@ class TrayIcon:
         )
 
     def start(self) -> None:
+        if sys.platform == "darwin":
+            return
         if self._icon is not None:
             return
+        import pystray
+
         self._icon = pystray.Icon("voicebridge", self._image(), "VoiceBridge", self._menu())
         self._icon.run_detached()
 
     def notify(self, title: str, message: str) -> None:
+        if sys.platform == "darwin":
+            log.info("macos_tray_notify", title=title, detail=message)
+            return
         if self._icon is None:
             return
         try:

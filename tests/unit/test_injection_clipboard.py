@@ -64,6 +64,10 @@ def test_macos_clipboard_restore_happens_after_paste(monkeypatch) -> None:
     monkeypatch.setattr("voicebridge.injection.macos_injector.pyperclip.paste", paste)
     monkeypatch.setattr("voicebridge.injection.macos_injector.pyperclip.copy", copy)
     monkeypatch.setattr("voicebridge.injection.macos_injector.time.sleep", sleep)
+    monkeypatch.setattr(
+        "voicebridge.injection.macos_injector.insert_into_focused_field",
+        lambda _text: False,
+    )
     injector = MacOSInjector(paste_delay=0.1)
     injector.keyboard = FakeKeyboard()
     injector.inject("hello", Context())
