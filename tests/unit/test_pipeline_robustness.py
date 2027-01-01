@@ -1,4 +1,5 @@
 import asyncio
+import sys
 import threading
 import time
 
@@ -86,21 +87,16 @@ def test_argos_engine_cache_is_thread_safe(monkeypatch) -> None:
         target_prefix = ""
         tokenizer = FakeTok()
 
-    monkeypatch.setattr(engine, "_package", lambda source, target: FakePkg())
+    stub = type(sys)("ctranslate2")
 
-    def fake_translator(source, target, package):
-        with engine._lock:
-            cached = engine._translators.get((source, target))
-            if cached is not None:
-                return cached
+    def make_translator(path, device="cpu"):
         created["count"] += 1
         time.sleep(0.02)
-        translator = FakeTranslator()
-        with engine._lock:
-            engine._translators[(source, target)] = translator
-        return translator
+        return FakeTranslator()
 
-    monkeypatch.setattr(engine, "_translator", fake_translator)
+    stub.Translator = make_translator
+    monkeypatch.setattr(engine, "_package", lambda source, target: FakePkg())
+    monkeypatch.setitem(sys.modules, "ctranslate2", stub)
     results: list[str] = []
 
     def worker() -> None:
@@ -112,7 +108,10 @@ def test_argos_engine_cache_is_thread_safe(monkeypatch) -> None:
     for thread in threads:
         thread.join()
     assert results == ["Hello"] * 6
+    assert created["count"] >= 1
+    assert len(engine._translators) == 1
     engine.clear()
+    assert engine._translators == {}
 
 
 def test_nllb_translate_is_serialized() -> None:
@@ -296,3 +295,74 @@ async def test_focus_loss_cancels_recording(monkeypatch) -> None:
     assert pipeline.calls == 0
     assert injector_calls == []
     assert capture.started == 1
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_applies_source_languages_at_session_start(monkeypatch) -> None:
+    from voicebridge.core.pipeline import PipelineResult
+    from voicebridge.focus.base import FocusTarget
+    from voicebridge.focus.static import StaticFocusDetector
+
+    settings = Settings(
+        preview_enabled=False,
+        auto_inject=True,
+        enabled=True,
+        source_languages=["en", "hi"],
+        source_language_override=None,
+    )
+    monkeypatch.setattr("voicebridge.core.orchestrator.load_settings", lambda: settings)
+    applied: dict[str, object] = {}
+
+    class Capture:
+        sample_rate = 16000
+        block_size = 512
+        active = False
+        frames = 0
+
+        def start(self) -> None:
+            self.active = True
+            self.frames = 0
+
+        def stop(self) -> None:
+            self.active = False
+
+        def read_frame(self, timeout: float = 0.5):
+            if not self.active:
+                return None
+            self.frames += 1
+            if self.frames <= 2:
+                return b"\x00\x40" * 512
+            return b"\x00\x00" * 512
+
+    class Pipe:
+        def apply_source_languages(self, source_languages, source_language_override=None):
+            applied["languages"] = tuple(source_languages or ())
+            applied["override"] = source_language_override
+
+        def run(self, **kwargs):
+            applied["run"] = tuple(kwargs.get("source_languages") or ())
+            return PipelineResult("src", "hi", "src", "en", False)
+
+    orchestrator = Orchestrator(
+        capture=Capture(),
+        vad=VoiceActivityDetector(silence_seconds=0.3),
+        pipeline=Pipe(),
+        injector=type(
+            "I", (), {"inject": lambda self, text, ctx: None, "arm": lambda self, t: None}
+        )(),
+        context=type("C", (), {"current": lambda self: None})(),
+        config=OrchestratorConfig(require_focus=True, preview_enabled=False, auto_inject=True),
+        focus_detector=StaticFocusDetector(
+            FocusTarget(editable=True, app_name="Telegram", element_id="box", pid=3)
+        ),
+    )
+    task = asyncio.create_task(orchestrator.start())
+    await orchestrator.submit(Event(type=EventType.TRIGGER))
+    await orchestrator.wait_until_idle(timeout=5)
+    await orchestrator.stop()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert applied["languages"] == ("en", "hi")
+    assert applied["override"] is None
+    assert applied["run"] == ("en", "hi")

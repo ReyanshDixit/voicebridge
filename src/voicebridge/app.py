@@ -140,13 +140,21 @@ def _run_app_locked() -> None:
         sample_rate=16000,
         silence_seconds=settings.silence_seconds,
     )
-    backend = resolve_asr_backend(settings.asr_backend, settings.source_language_override)
+    backend = resolve_asr_backend(
+        settings.asr_backend,
+        settings.source_language_override,
+        settings.source_languages,
+    )
     asr = create_asr_engine(
         backend=backend,
         model_path=Path(settings.asr_model_path) if settings.asr_model_path else None,
         language=settings.source_language_override,
+        source_languages=settings.source_languages,
     )
-    lid = LanguageIdentifier(backend=backend)
+    lid = LanguageIdentifier(
+        backend=backend,
+        allowed_languages=settings.constrained_source_languages(),
+    )
     translator = _build_translator(settings)
     pipeline = Pipeline(asr=asr, lid=lid, translator=translator)
     detector = create_focus_detector(settings.focus_allowlist)

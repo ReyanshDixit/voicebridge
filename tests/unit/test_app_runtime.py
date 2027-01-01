@@ -293,3 +293,144 @@ def test_run_app_macos_wiring_skips_pystray(monkeypatch) -> None:
     assert events["stopped"] is True
     assert events["tray_started"] is False
     assert events["scheduled"] is True
+
+
+def test_run_app_passes_source_languages_into_asr(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    class FakeCapture:
+        sample_rate = 16000
+        block_size = 512
+
+        def __init__(self, **kwargs) -> None:
+            self.kwargs = kwargs
+
+        def stop(self) -> None:
+            return None
+
+    class FakeAvatar:
+        def __init__(self, **kwargs) -> None:
+            return None
+
+        def set_state(self, state) -> None:
+            return None
+
+        def set_partial(self, text: str) -> None:
+            return None
+
+        def run_forever(self, should_stop=None) -> None:
+            if should_stop is not None:
+                should_stop()
+
+        def stop(self) -> None:
+            return None
+
+    class FakeTray:
+        def __init__(self, **kwargs) -> None:
+            return None
+
+        def start(self) -> None:
+            return None
+
+        def notify(self, title, message) -> None:
+            return None
+
+        def stop(self) -> None:
+            return None
+
+    class FakeHotkeys:
+        def __init__(self, hotkey, callback) -> None:
+            return None
+
+        def start(self) -> None:
+            return None
+
+        def stop(self) -> None:
+            return None
+
+    class FakeFocus:
+        def __init__(self, **kwargs) -> None:
+            return None
+
+        def start(self) -> None:
+            return None
+
+        def stop(self) -> None:
+            return None
+
+    class FakePipeline:
+        def __init__(self, **kwargs) -> None:
+            captured["pipeline"] = kwargs
+
+        def warmup(self) -> None:
+            return None
+
+    class FakeOrchestrator:
+        def __init__(self, **kwargs) -> None:
+            self._running = False
+            self.busy = False
+
+        async def start(self) -> None:
+            self._running = True
+            self._running = False
+
+        async def stop(self) -> None:
+            self._running = False
+
+        async def submit(self, event) -> None:
+            return None
+
+        def request_cancel(self) -> None:
+            return None
+
+        def recover_from_stall(self) -> None:
+            return None
+
+    def fake_resolve(requested, source_language=None, source_languages=None):
+        captured["resolve"] = (requested, source_language, tuple(source_languages or ()))
+        return "tinyasr"
+
+    def fake_create(**kwargs):
+        captured["asr"] = kwargs
+        return SimpleNamespace()
+
+    def fake_lid(**kwargs):
+        captured["lid"] = kwargs
+        return SimpleNamespace()
+
+    settings = Settings(
+        source_languages=["en", "hi"],
+        source_language_override=None,
+        asr_backend="auto",
+    )
+    monkeypatch.setattr("voicebridge.app.ensure_microphone", lambda: True)
+    monkeypatch.setattr("voicebridge.app.detect_platform", lambda: Platform.LINUX)
+    monkeypatch.setattr("voicebridge.app.ensure_accessibility", lambda: True)
+    monkeypatch.setattr("voicebridge.app.AudioCapture", FakeCapture)
+    monkeypatch.setattr("voicebridge.app.resolve_asr_backend", fake_resolve)
+    monkeypatch.setattr("voicebridge.app.create_asr_engine", fake_create)
+    monkeypatch.setattr("voicebridge.app.LanguageIdentifier", fake_lid)
+    monkeypatch.setattr("voicebridge.app._build_translator", lambda settings: None)
+    monkeypatch.setattr("voicebridge.app.Pipeline", FakePipeline)
+    monkeypatch.setattr(
+        "voicebridge.app.create_focus_detector", lambda allowlist: SimpleNamespace()
+    )
+    monkeypatch.setattr(
+        "voicebridge.app.GuardedInjector",
+        lambda inner, detector: SimpleNamespace(),
+    )
+    monkeypatch.setattr("voicebridge.app._build_injector", lambda: SimpleNamespace())
+    monkeypatch.setattr("voicebridge.app._build_context", lambda: SimpleNamespace())
+    monkeypatch.setattr("voicebridge.app.Orchestrator", FakeOrchestrator)
+    monkeypatch.setattr("voicebridge.app.HotkeyManager", FakeHotkeys)
+    monkeypatch.setattr("voicebridge.app.TrayIcon", FakeTray)
+    monkeypatch.setattr("voicebridge.app.FloatingAvatar", FakeAvatar)
+    monkeypatch.setattr("voicebridge.app.FocusController", FakeFocus)
+    monkeypatch.setattr("voicebridge.app.load_settings", lambda: settings)
+    from voicebridge.app import run_app
+
+    run_app()
+    assert captured["resolve"] == ("auto", None, ("en", "hi"))
+    assert captured["asr"]["source_languages"] == ["en", "hi"]
+    assert captured["asr"]["language"] is None
+    assert captured["lid"]["allowed_languages"] == ("en", "hi")

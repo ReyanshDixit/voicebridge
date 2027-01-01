@@ -85,6 +85,7 @@ def test_pipeline_override_beats_source_languages() -> None:
             return f"{source}->{target}"
 
     pipeline = Pipeline(StubASR(), StubLID(), StubTranslator())
+    pipeline.apply_source_languages(["en"], "hi")
     result = pipeline.run(
         pcm=b"\x00\x01",
         sample_rate=16000,
@@ -121,8 +122,33 @@ def test_pipeline_constrains_detected_language() -> None:
 
 def test_whisper_candidate_language_from_allowed() -> None:
     engine = WhisperEngine(language=None, allowed_languages=("en", "hi"))
-    engine.language = "es"
-    assert engine._candidate_language(b"\x00\x00", "es") == "es"
+    engine._model = type(
+        "M",
+        (),
+        {
+            "detect_language": staticmethod(
+                lambda samples: ("fr", 0.7, [("fr", 0.7), ("hi", 0.2), ("en", 0.1)])
+            )
+        },
+    )()
+    engine.detect_language = lambda pcm, sample_rate: "hi"
+    assert engine._candidate_language(b"\x00\x00" * 8, None) == "hi"
+    locked = WhisperEngine(language="es", allowed_languages=("en", "hi"))
+    assert locked._candidate_language(b"\x00\x00" * 8, None) == "es"
+
+
+def test_pipeline_apply_source_languages_updates_engines() -> None:
+    asr = ASREngine(language=None, allowed_languages=())
+    lid = LanguageIdentifier(allowed_languages=())
+    pipeline = Pipeline(asr, lid, None)
+    pipeline.apply_source_languages(["en", "hi"], None)
+    assert asr.allowed_languages == ("en", "hi")
+    assert asr.language is None
+    assert lid.allowed_languages == ("en", "hi")
+    pipeline.apply_source_languages(["en", "hi"], "es")
+    assert asr.language == "es"
+    assert asr.allowed_languages == ()
+    assert lid.allowed_languages == ()
 
 
 def test_hinglish_marker_detection() -> None:
