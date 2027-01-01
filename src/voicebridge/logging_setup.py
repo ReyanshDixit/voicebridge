@@ -1,9 +1,40 @@
 import logging
 import logging.handlers
+import re
 from pathlib import Path
 
 import structlog
 from platformdirs import user_log_dir
+
+REDACT_KEYS = {
+    "text",
+    "transcript",
+    "source_text",
+    "translated_text",
+    "partial",
+    "preview",
+    "clipboard",
+    "api_key",
+    "password",
+}
+REDACT_PATTERN = re.compile(
+    r"(source_text|translated_text|transcript|partial|api_key|password)=([^\s]+)",
+    re.IGNORECASE,
+)
+
+
+def redact_event_dict(logger, method_name, event_dict):
+    redacted = {}
+    for key, value in event_dict.items():
+        if str(key).lower() in REDACT_KEYS:
+            redacted[key] = "[redacted]"
+        elif isinstance(value, str):
+            redacted[key] = REDACT_PATTERN.sub(r"\1=[redacted]", value)
+        else:
+            redacted[key] = value
+    if "event" in redacted and isinstance(redacted["event"], str):
+        redacted["event"] = REDACT_PATTERN.sub(r"\1=[redacted]", redacted["event"])
+    return redacted
 
 
 def default_log_file() -> Path:
@@ -41,6 +72,7 @@ def configure_logging(level: str = "INFO", log_file: Path | None = None) -> None
             structlog.contextvars.merge_contextvars,
             structlog.processors.add_log_level,
             structlog.processors.TimeStamper(fmt="iso"),
+            redact_event_dict,
             structlog.processors.StackInfoRenderer(),
             structlog.processors.format_exc_info,
             structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
