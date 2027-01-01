@@ -66,7 +66,11 @@ python_ok() {
   fi
   "$candidate" - <<'PY' >/dev/null 2>&1
 import sys
-raise SystemExit(0 if sys.version_info >= (3, 12) else 1)
+if sys.version_info < (3, 12):
+    raise SystemExit(1)
+if sys.prefix != getattr(sys, "base_prefix", sys.prefix):
+    raise SystemExit(1)
+raise SystemExit(0)
 PY
 }
 
@@ -140,7 +144,10 @@ create_venv() {
   ensure_uv
   log "Using uv-managed Python 3.12"
   uv python install 3.12
-  python_bin="$(uv python find 3.12)"
+  if ! python_bin="$(find_python)"; then
+    log "Unable to locate a uv-managed or python.org Python 3.12 interpreter"
+    exit 1
+  fi
   if is_homebrew_python "$python_bin"; then
     log "Refusing Homebrew Python because its Tk build is unsafe on this macOS release."
     exit 1
