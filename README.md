@@ -23,6 +23,18 @@ voicebridge run
 
 On Windows install `.[asr,whisper,translate,windows]` instead of the macOS extra.
 
+## Run and test
+
+| OS | Install | Test |
+| --- | --- | --- |
+| Windows | `pip install -e ".[dev,windows]"` | `pytest --cov=voicebridge --cov-fail-under=75` |
+| Linux | `pip install -e ".[dev]"` plus `xvfb`, `python3-tk`, and `xdotool` | `xvfb-run -a pytest --cov=voicebridge --cov-fail-under=75` |
+| macOS | `pip install -e ".[dev,macos]"` | `pytest --cov=voicebridge --cov-fail-under=75` |
+
+`voicebridge run` starts the floating Tk avatar on Windows and Linux. On macOS it starts the AppKit avatar. Linux focus detection and text injection need an X11 session. A Wayland session without `DISPLAY` logs a clear error and skips those desktop actions.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the full per-OS commands.
+
 The `asr` extra requires Python 3.12 or newer because TinyASR 0.3 publishes wheels for that runtime.
 The `whisper` extra installs faster-whisper and is required for Hindi and other languages outside TinyASR's English, Spanish, Italian, and Portuguese set.
 

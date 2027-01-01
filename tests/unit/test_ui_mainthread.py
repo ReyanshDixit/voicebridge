@@ -47,7 +47,7 @@ def test_settings_window_builds(monkeypatch) -> None:
 
     monkeypatch.setattr(tk.Tk, "mainloop", fake_mainloop)
     monkeypatch.setattr(
-        "voicebridge.ui.settings_window.probe_devices",
+        "voicebridge.audio.device_manager.probe_devices",
         lambda: [{"index": 0, "name": "Mic", "channels": 1}],
     )
     try:

@@ -61,9 +61,10 @@ def test_avatar_methods_without_display(monkeypatch) -> None:
     import tkinter as tk
 
     monkeypatch.setattr(tk, "Toplevel", FakeWidget)
-    monkeypatch.setattr(tk, "Button", FakeWidget)
+    monkeypatch.setattr(tk, "Canvas", FakeWidget)
     monkeypatch.setattr(tk, "Frame", FakeWidget)
     monkeypatch.setattr(tk, "Label", FakeWidget)
+    monkeypatch.setattr("voicebridge.ui.avatar.RoundedButton", FakeWidget)
     events: list[str] = []
     avatar = FloatingAvatar(
         on_toggle=lambda: events.append("toggle"),
@@ -121,8 +122,8 @@ def test_avatar_run_with_patched_tk(monkeypatch) -> None:
     monkeypatch.setattr(tk, "Canvas", FakeWidget)
     monkeypatch.setattr(tk, "Label", FakeWidget)
     monkeypatch.setattr(tk, "Toplevel", FakeWidget)
-    monkeypatch.setattr(tk, "Button", FakeWidget)
     monkeypatch.setattr(tk, "Frame", FakeWidget)
+    monkeypatch.setattr("voicebridge.ui.avatar.RoundedButton", FakeWidget)
     avatar = FloatingAvatar(
         on_toggle=lambda: None,
         on_settings=lambda: None,

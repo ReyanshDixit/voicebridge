@@ -12,9 +12,8 @@ def test_windows_context_does_not_read_clipboard(monkeypatch) -> None:
         title = "Editor"
 
     monkeypatch.setattr(
-        "pygetwindow.getActiveWindow",
-        lambda: FakeWindow(),
-        raising=False,
+        "voicebridge.context.windows_context.foreground_window_info",
+        lambda: ("Editor", "Editor", 1),
     )
     context = WindowsContextProvider().current()
     assert context.clipboard_text == ""
