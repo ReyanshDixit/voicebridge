@@ -63,6 +63,9 @@ class Watchdog:
 
     def stop(self) -> None:
         self._stop.set()
+        thread = self._thread
+        if thread is not None and thread.is_alive() and thread is not threading.current_thread():
+            thread.join(timeout=max(1.0, self.check_seconds + 1.0))
 
     def _run(self) -> None:
         while not self._stop.wait(self.check_seconds):

@@ -1,4 +1,4 @@
-import time
+import threading
 
 from voicebridge.app import Watchdog
 from voicebridge.audio.vad import VoiceActivityDetector
@@ -40,15 +40,21 @@ class DummyContext:
 
 def test_watchdog_invokes_restart_callback() -> None:
     calls = {"count": 0}
+    fired = threading.Event()
 
     def on_stall() -> None:
         calls["count"] += 1
+        fired.set()
 
     watchdog = Watchdog(on_stall=on_stall, stall_seconds=0.05, check_seconds=0.02)
     watchdog.start()
-    time.sleep(0.15)
-    watchdog.stop()
-    assert calls["count"] >= 1
+    try:
+        assert fired.wait(timeout=2.0)
+        assert calls["count"] >= 1
+    finally:
+        watchdog.stop()
+        assert watchdog._thread is not None
+        assert not watchdog._thread.is_alive()
 
 
 def test_recover_from_stall_resets_orchestrator() -> None:
