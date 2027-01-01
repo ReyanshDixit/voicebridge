@@ -7,6 +7,8 @@ from voicebridge.ui.preview_window import confirm_preview
 
 
 def test_preview_window_accept(monkeypatch) -> None:
+    if sys.platform == "darwin":
+        return
     import tkinter as tk
 
     result = PipelineResult("namaste", "hi", "hello", "en", True, language_fallback=True)

@@ -69,7 +69,15 @@ def test_preview_does_not_write_transcript_temp_files(monkeypatch) -> None:
     target = Path(tempfile.gettempdir()) / "voicebridge_target.txt"
     source.write_text("stale", encoding="utf-8")
     target.write_text("stale", encoding="utf-8")
-    monkeypatch.setattr("voicebridge.ui.preview_window._has_tkinter", lambda: False)
+    import sys
+
+    if sys.platform == "darwin":
+        monkeypatch.setattr(
+            "voicebridge.ui.preview_window._run_appkit_preview",
+            lambda item: item.translated_text,
+        )
+    else:
+        monkeypatch.setattr("voicebridge.ui.preview_window._has_tkinter", lambda: False)
     assert confirm_preview(result) == "secret target"
     assert not source.exists()
     assert not target.exists()
