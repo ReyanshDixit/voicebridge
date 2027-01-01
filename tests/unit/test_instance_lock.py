@@ -170,6 +170,38 @@ def test_posix_lock_with_fake_fcntl(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     recovered.release()
 
 
+def test_windows_lock_path_with_fake_msvcrt(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr("voicebridge.platform.instance_lock.sys.platform", "win32")
+    held = {"locked": False}
+
+    class FakeMsvcrt:
+        LK_NBLCK = 2
+        LK_UNLCK = 0
+
+        @staticmethod
+        def locking(_fd: int, mode: int, _nbytes: int) -> None:
+            if mode == FakeMsvcrt.LK_UNLCK:
+                held["locked"] = False
+                return
+            if held["locked"]:
+                raise OSError("busy")
+            held["locked"] = True
+
+    monkeypatch.setitem(sys.modules, "msvcrt", FakeMsvcrt)
+    path = tmp_path / "win.lock"
+    first = InstanceLock(path)
+    second = InstanceLock(path)
+    assert first.acquire() is True
+    assert second.acquire() is False
+    first.release()
+    path.write_text("999999999\n", encoding="ascii")
+    recovered = InstanceLock(path)
+    assert recovered.acquire() is True
+    recovered.release()
+
+
 def test_windows_dead_pid_is_not_running() -> None:
     from voicebridge.platform.instance_lock import _windows_pid_is_running
 
