@@ -60,10 +60,11 @@ def test_live_preview_noop_without_display(monkeypatch) -> None:
     from voicebridge.ui.live_preview import LivePreview
 
     preview = LivePreview(language="hi")
-    thread = threading.Thread(target=preview._run, daemon=True)
-    thread.start()
-    preview._ready.wait(timeout=1.5)
+    preview.start()
     preview._text = "नमस्ते"
+    worker = threading.Thread(target=preview.start)
+    worker.start()
+    worker.join(timeout=1.0)
     preview.close()
-    thread.join(timeout=1.0)
     assert preview.language == "hi"
+    assert preview._thread is None

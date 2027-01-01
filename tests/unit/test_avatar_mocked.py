@@ -81,6 +81,7 @@ def test_avatar_methods_without_display(monkeypatch) -> None:
     avatar.set_partial("hello")
     avatar.set_favorites(["en", "hi"])
     avatar.request_menu()
+    avatar.schedule(lambda: events.append("scheduled"))
     avatar._redraw()
     avatar._animate()
     avatar._on_press(SimpleNamespace(x_root=10, y_root=10))

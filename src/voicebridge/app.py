@@ -252,8 +252,13 @@ def run_app() -> None:
         save_settings(current)
 
     def open_settings() -> None:
-        thread = threading.Thread(target=show_settings, daemon=True)
-        thread.start()
+        from voicebridge.ui.dispatch import call_on_ui
+
+        avatar = avatar_holder.get("avatar")
+        if avatar is not None:
+            avatar.schedule(show_settings)
+            return
+        call_on_ui(show_settings)
 
     def quit_app() -> None:
         asyncio.run_coroutine_threadsafe(orchestrator.stop(), loop)

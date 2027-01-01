@@ -1,10 +1,12 @@
 import contextlib
+import queue
 import sys
 import threading
 from collections.abc import Callable
 from typing import Any
 
 from voicebridge.ui.avatar_state import AvatarState, dot_style
+from voicebridge.ui.dispatch import drain_ui_queue
 
 
 class FloatingAvatar:
@@ -40,6 +42,7 @@ class FloatingAvatar:
         self._partial_label: Any = None
         self._menu_requested = False
         self._should_stop: Callable[[], bool] | None = None
+        self._ui_queue: queue.Queue[Callable[[], None]] = queue.Queue()
         self._drag = {"x": 0, "y": 0, "moved": False}
 
     def start(self) -> None:
@@ -50,8 +53,14 @@ class FloatingAvatar:
         self._ready.wait(timeout=2.0)
 
     def run_forever(self, should_stop: Callable[[], bool] | None = None) -> None:
+        from voicebridge.ui.dispatch import set_ui_loop_active
+
         self._should_stop = should_stop
-        self._run()
+        set_ui_loop_active(True)
+        try:
+            self._run()
+        finally:
+            set_ui_loop_active(False)
 
     def stop(self) -> None:
         self._closed.set()
@@ -73,6 +82,9 @@ class FloatingAvatar:
 
     def request_menu(self) -> None:
         self._menu_requested = True
+
+    def schedule(self, callback: Callable[[], None]) -> None:
+        self._ui_queue.put(callback)
 
     def _run(self) -> None:
         try:
@@ -297,6 +309,14 @@ class FloatingAvatar:
                 with contextlib.suppress(Exception):
                     root.destroy()
             return
+        drain_ui_queue()
+        while True:
+            try:
+                callback = self._ui_queue.get_nowait()
+            except queue.Empty:
+                break
+            with contextlib.suppress(Exception):
+                callback()
         if self._menu_requested:
             self._menu_requested = False
             self._open_menu()

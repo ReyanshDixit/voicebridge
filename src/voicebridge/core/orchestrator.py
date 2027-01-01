@@ -351,7 +351,12 @@ class Orchestrator:
             return result.translated_text
         self._transition(State.PREVIEW)
         loop = asyncio.get_event_loop()
-        decision = await loop.run_in_executor(None, confirm_preview, result)
+        from voicebridge.ui.dispatch import call_on_ui
+
+        decision = await loop.run_in_executor(
+            None,
+            lambda: call_on_ui(lambda: confirm_preview(result)),
+        )
         if decision is None:
             return None
         return decision
