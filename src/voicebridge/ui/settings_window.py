@@ -11,6 +11,7 @@ from voicebridge.languages import (
 )
 from voicebridge.platform.autostart import set_launch_at_login
 from voicebridge.settings.schema import Settings
+from voicebridge.ui.avatar import RoundedButton, business_font
 
 
 def show_settings() -> None:
@@ -24,34 +25,42 @@ def show_settings() -> None:
     show_tk_settings()
 
 
-def show_tk_settings() -> None:
+def show_tk_settings(on_ready=None) -> None:
     root = tk.Tk()
     root.title("VoiceBridge Settings")
-    root.geometry("560x720")
+    root.geometry("560x760")
     root.attributes("-topmost", True)
+    root.configure(bg="#111827")
+    font = business_font(11)
 
     settings = load_settings()
-    frame = ttk.Frame(root, padding=16)
+    frame = tk.Frame(root, bg="#111827", padx=16, pady=16)
     frame.pack(fill="both", expand=True)
 
-    ttk.Label(frame, text="Output language").pack(anchor="w", pady=(4, 2))
+    def add_label(text: str, pady: tuple[int, int] = (4, 2)) -> None:
+        tk.Label(frame, text=text, bg="#111827", fg="#e5e7eb", font=font, anchor="w").pack(
+            fill="x", pady=pady
+        )
+
+    add_label("Output language")
     target_var = tk.StringVar(value=settings.target_language)
     target_box = ttk.Combobox(
         frame,
         textvariable=target_var,
         values=[f"{item.code}  {language_label(item.code)}" for item in ARGOS_LANGUAGES],
         state="readonly",
+        font=font,
     )
     target_box.pack(fill="x")
     target_box.set(f"{settings.target_language}  {language_label(settings.target_language)}")
 
-    ttk.Label(frame, text="Source language").pack(anchor="w", pady=(10, 2))
+    add_label("Source language", pady=(10, 2))
     source_var = tk.StringVar(value=settings.source_language_override or "auto")
     source_values = ["auto  Auto-detect"] + [
         f"{item.code}  {language_label(item.code)}" for item in WHISPER_LANGUAGES
     ]
     source_box = ttk.Combobox(
-        frame, textvariable=source_var, values=source_values, state="readonly"
+        frame, textvariable=source_var, values=source_values, state="readonly", font=font
     )
     source_box.pack(fill="x")
     if settings.source_language_override:
@@ -60,17 +69,33 @@ def show_tk_settings() -> None:
     else:
         source_box.set("auto  Auto-detect")
 
-    ttk.Label(frame, text="Favourite languages (comma-separated codes)").pack(
-        anchor="w", pady=(10, 2)
-    )
+    add_label("Favourite languages (comma-separated codes)", pady=(10, 2))
     favorites_var = tk.StringVar(value=",".join(settings.favorite_languages))
-    ttk.Entry(frame, textvariable=favorites_var).pack(fill="x")
+    tk.Entry(
+        frame,
+        textvariable=favorites_var,
+        font=font,
+        relief="flat",
+        bd=0,
+        bg="#ffffff",
+        fg="#111827",
+        insertbackground="#111827",
+    ).pack(fill="x")
 
-    ttk.Label(frame, text="Silence timeout seconds (0.3-3.0)").pack(anchor="w", pady=(10, 2))
+    add_label("Silence timeout seconds (0.3-3.0)", pady=(10, 2))
     silence_var = tk.StringVar(value=str(settings.silence_seconds))
-    ttk.Entry(frame, textvariable=silence_var).pack(fill="x")
+    tk.Entry(
+        frame,
+        textvariable=silence_var,
+        font=font,
+        relief="flat",
+        bd=0,
+        bg="#ffffff",
+        fg="#111827",
+        insertbackground="#111827",
+    ).pack(fill="x")
 
-    ttk.Label(frame, text="Microphone").pack(anchor="w", pady=(10, 2))
+    add_label("Microphone", pady=(10, 2))
     devices = []
     try:
         devices = probe_devices()
@@ -83,50 +108,105 @@ def show_tk_settings() -> None:
             if item["index"] == settings.audio_device:
                 device_var.set(f"{item['index']}: {item['name']}")
                 break
-    ttk.Combobox(frame, textvariable=device_var, values=device_labels, state="readonly").pack(
-        fill="x"
-    )
+    ttk.Combobox(
+        frame, textvariable=device_var, values=device_labels, state="readonly", font=font
+    ).pack(fill="x")
 
-    ttk.Label(frame, text="Speech recognition backend").pack(anchor="w", pady=(10, 2))
+    add_label("Speech recognition backend", pady=(10, 2))
     backend_var = tk.StringVar(value=settings.asr_backend)
     ttk.Combobox(
         frame,
         textvariable=backend_var,
         values=["auto", "whisper", "tinyasr"],
         state="readonly",
+        font=font,
     ).pack(fill="x")
 
-    ttk.Label(frame, text="Allowlisted apps (comma-separated)").pack(anchor="w", pady=(10, 2))
+    add_label("Allowlisted apps (comma-separated)", pady=(10, 2))
     allow_var = tk.StringVar(value=", ".join(settings.focus_allowlist))
-    ttk.Entry(frame, textvariable=allow_var).pack(fill="x")
+    tk.Entry(
+        frame,
+        textvariable=allow_var,
+        font=font,
+        relief="flat",
+        bd=0,
+        bg="#ffffff",
+        fg="#111827",
+        insertbackground="#111827",
+    ).pack(fill="x")
 
-    ttk.Label(frame, text="Hotkey").pack(anchor="w", pady=(10, 2))
+    add_label("Hotkey", pady=(10, 2))
     hotkey_var = tk.StringVar(value=settings.hotkey)
-    ttk.Entry(frame, textvariable=hotkey_var).pack(fill="x")
+    tk.Entry(
+        frame,
+        textvariable=hotkey_var,
+        font=font,
+        relief="flat",
+        bd=0,
+        bg="#ffffff",
+        fg="#111827",
+        insertbackground="#111827",
+    ).pack(fill="x")
 
     preview_var = tk.BooleanVar(value=settings.preview_enabled and not settings.auto_inject)
-    ttk.Checkbutton(
+    tk.Checkbutton(
         frame,
         text="Show preview before typing (off types directly)",
         variable=preview_var,
+        bg="#111827",
+        fg="#e5e7eb",
+        selectcolor="#1f2937",
+        activebackground="#111827",
+        activeforeground="#e5e7eb",
+        font=font,
+        highlightthickness=0,
+        bd=0,
     ).pack(anchor="w", pady=(10, 0))
 
     launch_var = tk.BooleanVar(value=settings.launch_at_login)
-    ttk.Checkbutton(frame, text="Launch at login", variable=launch_var).pack(
-        anchor="w", pady=(6, 0)
-    )
+    tk.Checkbutton(
+        frame,
+        text="Launch at login",
+        variable=launch_var,
+        bg="#111827",
+        fg="#e5e7eb",
+        selectcolor="#1f2937",
+        activebackground="#111827",
+        activeforeground="#e5e7eb",
+        font=font,
+        highlightthickness=0,
+        bd=0,
+    ).pack(anchor="w", pady=(6, 0))
 
     download_var = tk.BooleanVar(value=settings.argos_allow_download)
-    ttk.Checkbutton(
+    tk.Checkbutton(
         frame,
         text="Allow Argos to download language packages",
         variable=download_var,
+        bg="#111827",
+        fg="#e5e7eb",
+        selectcolor="#1f2937",
+        activebackground="#111827",
+        activeforeground="#e5e7eb",
+        font=font,
+        highlightthickness=0,
+        bd=0,
     ).pack(anchor="w", pady=(6, 0))
 
     enabled_var = tk.BooleanVar(value=settings.enabled)
-    ttk.Checkbutton(frame, text="Start with VoiceBridge On", variable=enabled_var).pack(
-        anchor="w", pady=(6, 0)
-    )
+    tk.Checkbutton(
+        frame,
+        text="Start with VoiceBridge On",
+        variable=enabled_var,
+        bg="#111827",
+        fg="#e5e7eb",
+        selectcolor="#1f2937",
+        activebackground="#111827",
+        activeforeground="#e5e7eb",
+        font=font,
+        highlightthickness=0,
+        bd=0,
+    ).pack(anchor="w", pady=(6, 0))
 
     def _code_from_combo(raw: str) -> str:
         return raw.split()[0].strip().lower()
@@ -166,7 +246,17 @@ def show_tk_settings() -> None:
         except Exception as exc:
             messagebox.showerror("VoiceBridge", str(exc))
 
-    buttons = ttk.Frame(frame)
+    buttons = tk.Frame(frame, bg="#111827")
     buttons.pack(fill="x", pady=(16, 0))
-    ttk.Button(buttons, text="Save", command=save).pack(side="right")
+    save_button = RoundedButton(
+        buttons,
+        text="Save",
+        command=save,
+        width=160,
+        canvas_bg="#111827",
+    )
+    save_button.pack(side="right")
+    if on_ready is not None:
+        on_ready(root, save)
+        return
     root.mainloop()

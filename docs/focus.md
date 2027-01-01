@@ -23,3 +23,5 @@ Text is typed with clipboard paste and restore. If the focused app or element ch
 ## Linux
 
 Linux is supported for development rendering. Focus detection uses the active window title and the allowlist. It is not a substitute for macOS Accessibility or Windows UI Automation.
+
+On Wayland without an X11 `DISPLAY`, VoiceBridge cannot read the focused window. Focus detection returns a non-editable target and logs that an X11 session or XWayland with `DISPLAY` is required. Text injection raises the same limitation instead of sending paste keys.

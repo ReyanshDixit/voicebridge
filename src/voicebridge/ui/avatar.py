@@ -8,6 +8,117 @@ from typing import Any
 from voicebridge.ui.avatar_state import AvatarState, dot_style
 from voicebridge.ui.dispatch import drain_ui_queue
 
+CORNER_RADIUS = 28
+BUTTON_HEIGHT = 56
+BUSINESS_FONT_FAMILY = "Segoe UI"
+BUSINESS_FONT = (BUSINESS_FONT_FAMILY, 11)
+MENU_WIDTH = 248
+MENU_HEIGHT = 280
+
+
+def business_font(size: int = 11) -> tuple[str, int]:
+    if sys.platform.startswith("win"):
+        return (BUSINESS_FONT_FAMILY, size)
+    if sys.platform == "darwin":
+        return ("Helvetica Neue", size)
+    return ("DejaVu Sans", size)
+
+
+def _round_rect(
+    canvas: Any,
+    x1: int,
+    y1: int,
+    x2: int,
+    y2: int,
+    radius: int,
+    **kwargs: Any,
+) -> None:
+    radius = max(0, min(radius, (x2 - x1) // 2, (y2 - y1) // 2))
+    canvas.create_arc(
+        x1, y1, x1 + 2 * radius, y1 + 2 * radius, start=90, extent=90, style="pieslice", **kwargs
+    )
+    canvas.create_arc(
+        x2 - 2 * radius, y1, x2, y1 + 2 * radius, start=0, extent=90, style="pieslice", **kwargs
+    )
+    canvas.create_arc(
+        x1, y2 - 2 * radius, x1 + 2 * radius, y2, start=180, extent=90, style="pieslice", **kwargs
+    )
+    canvas.create_arc(
+        x2 - 2 * radius, y2 - 2 * radius, x2, y2, start=270, extent=90, style="pieslice", **kwargs
+    )
+    canvas.create_rectangle(x1 + radius, y1, x2 - radius, y2, **kwargs)
+    canvas.create_rectangle(x1, y1 + radius, x2, y2 - radius, **kwargs)
+
+
+class RoundedButton:
+    def __init__(
+        self,
+        master: Any,
+        text: str,
+        command: Callable[[], None] | None = None,
+        width: int = 220,
+        height: int = BUTTON_HEIGHT,
+        bg: str = "#374151",
+        fg: str = "#f9fafb",
+        canvas_bg: str = "#1f2937",
+    ) -> None:
+        import tkinter as tk
+
+        self.command = command
+        self._text = text
+        self._bg = bg
+        self._fg = fg
+        self._width = width
+        self._height = height
+        self.canvas = tk.Canvas(
+            master,
+            width=width,
+            height=height,
+            bg=canvas_bg,
+            highlightthickness=0,
+            bd=0,
+            relief="flat",
+        )
+        self.canvas.bind("<Button-1>", self._on_click)
+        self._draw()
+
+    def _draw(self) -> None:
+        self.canvas.delete("all")
+        _round_rect(
+            self.canvas,
+            0,
+            0,
+            self._width,
+            self._height,
+            CORNER_RADIUS,
+            fill=self._bg,
+            outline=self._bg,
+        )
+        self.canvas.create_text(
+            self._width // 2,
+            self._height // 2,
+            text=self._text,
+            fill=self._fg,
+            font=business_font(11),
+        )
+
+    def _on_click(self, _event: Any) -> None:
+        if self.command is not None:
+            self.command()
+
+    def pack(self, **kwargs: Any) -> None:
+        self.canvas.pack(**kwargs)
+
+    def configure(self, **kwargs: Any) -> None:
+        if "text" in kwargs:
+            self._text = str(kwargs["text"])
+        if "command" in kwargs:
+            self.command = kwargs["command"]
+        self._draw()
+
+    def destroy(self) -> None:
+        self.canvas.destroy()
+
 
 class FloatingAvatar:
     def __init__(
@@ -123,7 +234,7 @@ class FloatingAvatar:
             wraplength=80,
             justify="left",
             anchor="nw",
-            font=("TkDefaultFont", 9),
+            font=business_font(9),
         )
         label.place(x=84, y=12, width=76, height=68)
         self._partial_label = label
@@ -220,54 +331,55 @@ class FloatingAvatar:
         menu.overrideredirect(True)
         menu.attributes("-topmost", True)
         menu.configure(bg="#1f2937")
-        menu.geometry(f"220x168+{self._x}+{max(0, self._y - 176)}")
+        menu.geometry(f"{MENU_WIDTH}x{MENU_HEIGHT}+{self._x}+{max(0, self._y - MENU_HEIGHT - 8)}")
         self._make_nonactivating(menu)
         toggle_text = "Turn Off" if self._enabled else "Turn On"
-        tk.Button(
+        toggle = RoundedButton(
             menu,
             text=toggle_text,
             command=self._handle_toggle,
-            bg="#374151",
-            fg="#f9fafb",
-            relief="flat",
-            anchor="w",
-            padx=10,
-        ).pack(fill="x", padx=8, pady=(8, 4))
+            width=MENU_WIDTH - 16,
+            canvas_bg="#1f2937",
+        )
+        toggle.pack(padx=8, pady=(8, 4))
         row = tk.Frame(menu, bg="#1f2937")
         row.pack(fill="x", padx=8, pady=4)
-        tk.Button(
+        gear = RoundedButton(
             row,
             text="⚙",
             command=self._handle_settings,
-            bg="#374151",
-            fg="#f9fafb",
-            relief="flat",
-            width=4,
-        ).pack(side="left")
-        tk.Label(row, text="Settings", bg="#1f2937", fg="#e5e7eb").pack(side="left", padx=8)
+            width=56,
+            canvas_bg="#1f2937",
+        )
+        gear.pack(side="left")
+        tk.Label(
+            row,
+            text="Settings",
+            bg="#1f2937",
+            fg="#e5e7eb",
+            font=business_font(11),
+        ).pack(side="left", padx=8)
         langs = tk.Frame(menu, bg="#1f2937")
         langs.pack(fill="x", padx=8, pady=4)
         for code in self.favorites[:5]:
-            tk.Button(
+            chip = RoundedButton(
                 langs,
                 text=code.upper(),
                 command=self._language_command(code),
+                width=56,
+                canvas_bg="#1f2937",
                 bg="#111827",
-                fg="#f9fafb",
-                relief="flat",
-                width=4,
-            ).pack(side="left", padx=2)
+            )
+            chip.pack(side="left", padx=2)
         if self.on_quit is not None:
-            tk.Button(
+            quit_button = RoundedButton(
                 menu,
                 text="Quit",
                 command=self._handle_quit,
-                bg="#374151",
-                fg="#f9fafb",
-                relief="flat",
-                anchor="w",
-                padx=10,
-            ).pack(fill="x", padx=8, pady=(4, 8))
+                width=MENU_WIDTH - 16,
+                canvas_bg="#1f2937",
+            )
+            quit_button.pack(padx=8, pady=(4, 8))
         self._menu = menu
 
     def _close_menu(self) -> None:
