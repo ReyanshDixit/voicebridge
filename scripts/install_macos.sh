@@ -73,9 +73,9 @@ PY
 uv_managed_python() {
   local found=""
   if need_cmd uv; then
-    found="$(uv python find 3.12 2>/dev/null || true)"
+    found="$(uv python find --managed-python --no-project 3.12 2>/dev/null || true)"
   elif [ -x "$HOME/.local/bin/uv" ]; then
-    found="$("$HOME/.local/bin/uv" python find 3.12 2>/dev/null || true)"
+    found="$("$HOME/.local/bin/uv" python find --managed-python --no-project 3.12 2>/dev/null || true)"
   fi
   if [ -n "$found" ] && python_ok "$found"; then
     printf '%s\n' "$found"
@@ -86,14 +86,10 @@ uv_managed_python() {
 
 find_python() {
   local candidate=""
-  if candidate="$(uv_managed_python)"; then
-    printf '%s\n' "$candidate"
-    return 0
-  fi
   local candidates=(
-    "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3"
     "$HOME/.local/share/uv/python/cpython-3.12-macos-aarch64-none/bin/python3.12"
     "$HOME/.local/share/uv/python/cpython-3.12-macos-x86_64-none/bin/python3.12"
+    "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3"
     "$HOME/.local/bin/python3.12"
   )
   for candidate in "${candidates[@]}"; do
@@ -102,6 +98,15 @@ find_python() {
       return 0
     fi
   done
+  if candidate="$(uv_managed_python)"; then
+    case "$candidate" in
+      */.venv/*|*/venv/*) ;;
+      *)
+        printf '%s\n' "$candidate"
+        return 0
+        ;;
+    esac
+  fi
   return 1
 }
 
