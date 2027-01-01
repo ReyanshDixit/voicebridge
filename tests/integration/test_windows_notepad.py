@@ -1,9 +1,13 @@
+import os
 import sys
 import time
 
 import pytest
 
-pytestmark = pytest.mark.skipif(not sys.platform.startswith("win"), reason="Windows UI Automation")
+pytestmark = pytest.mark.skipif(
+    (not sys.platform.startswith("win")) or os.environ.get("VOICEBRIDGE_WINDOWS_E2E") != "1",
+    reason="Live Notepad UI Automation runs on the Windows VM with VOICEBRIDGE_WINDOWS_E2E=1",
+)
 
 
 def test_notepad_edit_control_is_detected_and_accepts_injection() -> None:
