@@ -8,7 +8,7 @@ from voicebridge.settings.schema import Settings
 def show_settings() -> None:
     root = tk.Tk()
     root.title("VoiceBridge - Settings")
-    root.geometry("480x520")
+    root.geometry("480x620")
     root.attributes("-topmost", True)
 
     settings = load_settings()
@@ -17,10 +17,11 @@ def show_settings() -> None:
 
     fields: dict[str, tk.StringVar | tk.BooleanVar] = {}
 
-    def add_text(label: str, value: str, attr: str) -> None:
+    def add_text(label: str, value: str, attr: str, secret: bool = False) -> None:
         ttk.Label(frame, text=label).pack(anchor="w", pady=(8, 2))
         var = tk.StringVar(value=value)
-        ttk.Entry(frame, textvariable=var).pack(fill="x")
+        entry = ttk.Entry(frame, textvariable=var, show="*" if secret else "")
+        entry.pack(fill="x")
         fields[attr] = var
 
     def add_bool(label: str, value: bool, attr: str) -> None:
@@ -40,11 +41,17 @@ def show_settings() -> None:
         settings.translation_provider,
         "translation_provider",
     )
-    add_text("API endpoint (if provider=api)", settings.api_endpoint, "api_endpoint")
-    add_text("API key (if provider=api)", settings.api_key, "api_key")
+    add_text("API endpoint (HTTPS, if provider=api)", settings.api_endpoint, "api_endpoint")
+    add_text("API key (if provider=api)", settings.api_key, "api_key", secret=True)
     add_text("ASR model path (blank for default)", settings.asr_model_path, "asr_model_path")
+    add_text("Silence timeout seconds (0.3-3.0)", str(settings.silence_seconds), "silence_seconds")
     add_bool("Auto-inject without preview", settings.auto_inject, "auto_inject")
     add_bool("Enable preview window", settings.preview_enabled, "preview_enabled")
+    add_bool(
+        "Allow Argos to download language packages",
+        settings.argos_allow_download,
+        "argos_allow_download",
+    )
 
     def save() -> None:
         try:
@@ -58,6 +65,8 @@ def show_settings() -> None:
                 "asr_model_path": fields["asr_model_path"].get(),
                 "auto_inject": fields["auto_inject"].get(),
                 "preview_enabled": fields["preview_enabled"].get(),
+                "argos_allow_download": fields["argos_allow_download"].get(),
+                "silence_seconds": float(fields["silence_seconds"].get()),
             }
             new_settings = Settings(**{**settings.model_dump(), **payload})
             save_settings(new_settings)

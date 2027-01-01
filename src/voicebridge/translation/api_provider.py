@@ -1,5 +1,6 @@
 import time
 from collections.abc import Callable
+from urllib.parse import urlparse
 
 import httpx
 
@@ -7,6 +8,13 @@ from voicebridge.logging_setup import get_logger
 from voicebridge.translation.base import TranslationProvider
 
 log = get_logger(__name__)
+
+
+def require_https_endpoint(endpoint: str) -> str:
+    parsed = urlparse(endpoint)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError("translation API endpoint must use HTTPS")
+    return endpoint
 
 
 class APIProvider(TranslationProvider):
@@ -19,7 +27,7 @@ class APIProvider(TranslationProvider):
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        self.endpoint = endpoint
+        self.endpoint = require_https_endpoint(endpoint)
         self.api_key = api_key
         self.timeout = timeout
         self.max_attempts = max(1, min(max_attempts, 3))
@@ -44,7 +52,10 @@ class APIProvider(TranslationProvider):
                     response = client.post(self.endpoint, json=payload, headers=headers)
                     response.raise_for_status()
                     data = response.json()
-                return str(data.get("translatedText", ""))
+                translated = str(data.get("translatedText", ""))
+                from voicebridge.translation.quality import sanitize_translation
+
+                return sanitize_translation(text, translated)
             except (httpx.HTTPError, ValueError) as exc:
                 last_error = exc
                 log.warning(

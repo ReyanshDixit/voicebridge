@@ -1,39 +1,95 @@
+import os
+import threading
 from typing import Any
 
 from voicebridge.logging_setup import get_logger
 from voicebridge.translation.base import TranslationProvider
+from voicebridge.translation.quality import (
+    has_translation_artifacts,
+    normalize_source_text,
+)
 
 log = get_logger(__name__)
 
+SAFE_CHUNK_TYPE = "MINISBD"
+
+
+def configure_argos_runtime() -> None:
+    os.environ["ARGOS_CHUNK_TYPE"] = SAFE_CHUNK_TYPE
+    try:
+        import argostranslate.settings as settings
+
+        chunk_enum = getattr(settings, "ChunkType", None)
+        if chunk_enum is not None and hasattr(chunk_enum, "MINISBD"):
+            settings.chunk_type = chunk_enum.MINISBD
+        elif hasattr(settings, "chunk_type"):
+            settings.chunk_type = SAFE_CHUNK_TYPE
+    except Exception:
+        return
+
 
 class ArgosProvider(TranslationProvider):
-    def __init__(self) -> None:
+    def __init__(self, allow_download: bool = False) -> None:
+        self.allow_download = allow_download
         self._loaded = False
         self._argos: Any = None
         self._packages: Any = None
+        self._lock = threading.Lock()
+        self._warmed = False
 
     def _ensure(self) -> None:
         if self._loaded:
             return
+        configure_argos_runtime()
         try:
             import argostranslate.package as ap
             import argostranslate.translate as at
+
             self._argos = at
             self._packages = ap
             self._loaded = True
         except ImportError as exc:
             raise RuntimeError("argostranslate not installed") from exc
 
+    def warmup(self, source_language: str = "en", target_language: str = "hi") -> None:
+        with self._lock:
+            self._ensure()
+            if self._warmed:
+                return
+            try:
+                self._ensure_package(source_language, target_language)
+                self._argos.translate("hello", source_language, target_language)
+            except Exception as exc:
+                log.warning("argos_warmup_skipped", error=str(exc))
+            self._warmed = True
+
     def translate(self, text: str, source_language: str, target_language: str) -> str:
-        self._ensure()
-        self._ensure_package(source_language, target_language)
-        return self._argos.translate(text, source_language, target_language)
+        source = normalize_source_text(text)
+        if not source:
+            return ""
+        with self._lock:
+            self._ensure()
+            self._ensure_package(source_language, target_language)
+            translated = str(self._argos.translate(source, source_language, target_language))
+            if has_translation_artifacts(translated):
+                log.warning("translation_artifact_retry", preview=translated[:80])
+                translated = str(self._argos.translate(source, source_language, target_language))
+        if has_translation_artifacts(translated):
+            log.warning("translation_artifact_fallback")
+            return source
+        return translated.strip()
 
     def _ensure_package(self, source: str, target: str) -> None:
         installed = self._packages.get_installed_packages()
         for pkg in installed:
             if pkg.from_code == source and pkg.to_code == target:
                 return
+        if not self.allow_download:
+            raise RuntimeError(
+                "Argos language package is not installed. Enable "
+                "'Allow Argos to download language packages' in settings "
+                f"before downloading {source} -> {target}."
+            )
         index = self._packages.get_available_packages()
         for pkg in index:
             if pkg.from_code == source and pkg.to_code == target:

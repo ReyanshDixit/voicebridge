@@ -15,8 +15,14 @@ class State(str, Enum):
 TRANSITIONS: dict[State, set[State]] = {
     State.IDLE: {State.LISTENING, State.ERROR},
     State.LISTENING: {State.TRANSCRIBING, State.IDLE, State.ERROR},
-    State.TRANSCRIBING: {State.TRANSLATING, State.PREVIEW, State.ERROR},
-    State.TRANSLATING: {State.PREVIEW, State.ERROR},
+    State.TRANSCRIBING: {
+        State.TRANSLATING,
+        State.PREVIEW,
+        State.INJECTING,
+        State.IDLE,
+        State.ERROR,
+    },
+    State.TRANSLATING: {State.PREVIEW, State.INJECTING, State.IDLE, State.ERROR},
     State.PREVIEW: {State.INJECTING, State.IDLE, State.ERROR},
     State.INJECTING: {State.IDLE, State.ERROR},
     State.ERROR: {State.IDLE},

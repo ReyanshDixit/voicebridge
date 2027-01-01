@@ -6,7 +6,7 @@ class VoiceActivityDetector:
         self,
         sample_rate: int = 16000,
         energy_threshold: float = 0.01,
-        silence_seconds: float = 1.2,
+        silence_seconds: float = 0.65,
     ) -> None:
         self.sample_rate = sample_rate
         self.energy_threshold = energy_threshold

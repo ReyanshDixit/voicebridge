@@ -36,8 +36,9 @@ dependencies = [
     "rich>=13.7",
 ]
 [project.optional-dependencies]
-asr = ["tinyasr>=0.3.0", "huggingface-hub>=0.23"]
+asr = ["tinyasr>=0.3.0; python_version>='3.12'", "huggingface-hub>=0.23"]
 translate = ["argostranslate>=1.9"]
+nllb = ["transformers>=4.40", "sentencepiece>=0.2", "torch>=2.2"]
 dev = [
     "pytest>=8.2",
     "pytest-cov>=5.0",
@@ -66,5 +67,11 @@ mypy_path = "src"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 addopts = "-q"
-markers = ["eval: golden-set ASR evaluation"]
+markers = ["eval: recorded-speech ASR evaluation"]
+[tool.coverage.run]
+source = ["voicebridge"]
+branch = false
+[tool.coverage.report]
+show_missing = true

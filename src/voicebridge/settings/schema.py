@@ -1,3 +1,4 @@
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, field_validator
 
@@ -14,6 +15,8 @@ class Settings(BaseModel):
     audio_device: int | None = None
     auto_inject: bool = False
     preview_enabled: bool = True
+    argos_allow_download: bool = False
+    silence_seconds: float = 0.65
     log_level: str = "INFO"
     theme: str = "system"
 
@@ -38,6 +41,24 @@ class Settings(BaseModel):
                 raise ValueError(
                     f"malformed hotkey token {token!r} in {value!r}; wrap special keys in <>"
                 )
+        return value
+
+    @field_validator("silence_seconds")
+    @classmethod
+    def validate_silence_seconds(cls, value: float) -> float:
+        seconds = float(value)
+        if seconds < 0.3 or seconds > 3.0:
+            raise ValueError("silence_seconds must be between 0.3 and 3.0")
+        return seconds
+
+    @field_validator("api_endpoint")
+    @classmethod
+    def validate_api_endpoint(cls, value: str) -> str:
+        if not value:
+            return value
+        parsed = urlparse(value)
+        if parsed.scheme != "https" or not parsed.netloc:
+            raise ValueError("translation API endpoint must use HTTPS")
         return value
 
     class Config:

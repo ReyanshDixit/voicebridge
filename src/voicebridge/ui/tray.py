@@ -50,6 +50,14 @@ class TrayIcon:
         self._icon = pystray.Icon("voicebridge", self._image(), "VoiceBridge", self._menu())
         self._icon.run_detached()
 
+    def notify(self, title: str, message: str) -> None:
+        if self._icon is None:
+            return
+        try:
+            self._icon.notify(message, title)
+        except Exception as exc:
+            log.warning("tray_notify_failed", error=str(exc))
+
     def stop(self) -> None:
         if self._icon is None:
             return

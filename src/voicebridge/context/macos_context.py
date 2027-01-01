@@ -1,7 +1,5 @@
 import subprocess
 
-import pyperclip
-
 from voicebridge.context.base import Context, ContextProvider
 
 
@@ -11,7 +9,6 @@ class MacOSContextProvider(ContextProvider):
         return Context(
             window_title=window,
             app_name=self._app_name(window),
-            clipboard_text=self._clipboard_safe(),
         )
 
     def _active_window(self) -> str:
@@ -29,9 +26,3 @@ class MacOSContextProvider(ContextProvider):
 
     def _app_name(self, window: str) -> str:
         return window
-
-    def _clipboard_safe(self) -> str:
-        try:
-            return pyperclip.paste() or ""
-        except Exception:
-            return ""

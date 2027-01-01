@@ -33,7 +33,10 @@ class NLLBProvider(TranslationProvider):
             **encoded,
             forced_bos_token_id=self._tokenizer.convert_tokens_to_ids(tgt),
         )
-        return self._tokenizer.batch_decode(generated, skip_special_tokens=True)[0]
+        decoded = self._tokenizer.batch_decode(generated, skip_special_tokens=True)[0]
+        from voicebridge.translation.quality import sanitize_translation
+
+        return sanitize_translation(text, decoded)
 
     def _map_language(self, code: str) -> str:
         mapping = {

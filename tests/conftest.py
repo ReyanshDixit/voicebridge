@@ -10,6 +10,22 @@ for _name in ("sounddevice", "pynput", "pynput.keyboard", "pygetwindow", "pystra
         sys.modules[_name] = MagicMock()
 
 
+@pytest.fixture(autouse=True)
+def disable_live_preview(monkeypatch):
+    monkeypatch.setattr(
+        "voicebridge.core.orchestrator.LivePreview.start",
+        lambda self: None,
+    )
+    monkeypatch.setattr(
+        "voicebridge.core.orchestrator.LivePreview.update",
+        lambda self, text: None,
+    )
+    monkeypatch.setattr(
+        "voicebridge.core.orchestrator.LivePreview.close",
+        lambda self: None,
+    )
+
+
 @pytest.fixture
 def default_settings():
     from voicebridge.settings.schema import Settings

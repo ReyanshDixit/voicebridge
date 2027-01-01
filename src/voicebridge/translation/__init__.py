@@ -13,7 +13,8 @@ ProviderFactory = Callable[[Any], TranslationProvider | None]
 
 
 def _argos_factory(settings: Any) -> TranslationProvider | None:
-    return ArgosProvider()
+    allow = bool(getattr(settings, "argos_allow_download", False))
+    return ArgosProvider(allow_download=allow)
 
 
 def _nllb_factory(settings: Any) -> TranslationProvider | None:

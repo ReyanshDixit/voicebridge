@@ -3,6 +3,10 @@ import queue
 
 import sounddevice as sd
 
+from voicebridge.logging_setup import get_logger
+
+log = get_logger(__name__)
+
 
 class AudioCapture:
     def __init__(
@@ -17,9 +21,21 @@ class AudioCapture:
         self._stream: sd.InputStream | None = None
         self._queue: queue.Queue[bytes] = queue.Queue(maxsize=64)
 
+    @property
+    def active(self) -> bool:
+        return self._stream is not None
+
+    def drain(self) -> None:
+        while True:
+            try:
+                self._queue.get_nowait()
+            except queue.Empty:
+                break
+
     def start(self) -> None:
         if self._stream is not None:
             return
+        self.drain()
         self._stream = sd.InputStream(
             samplerate=self.sample_rate,
             blocksize=self.block_size,
@@ -32,12 +48,16 @@ class AudioCapture:
 
     def stop(self) -> None:
         if self._stream is None:
+            self.drain()
             return
         self._stream.stop()
         self._stream.close()
         self._stream = None
+        self.drain()
 
     def read_frame(self, timeout: float = 0.5) -> bytes | None:
+        if self._stream is None and self._queue.empty():
+            return None
         try:
             return self._queue.get(timeout=timeout)
         except queue.Empty:
@@ -45,9 +65,12 @@ class AudioCapture:
 
     def _callback(self, indata, frames, time_info, status) -> None:
         if status:
+            log.warning("portaudio_status", status=str(status))
+        payload = bytes(indata)
+        if not payload:
             return
         with contextlib.suppress(queue.Full):
-            self._queue.put_nowait(bytes(indata))
+            self._queue.put_nowait(payload)
 
     def list_devices(self) -> list[dict]:
         result = []
