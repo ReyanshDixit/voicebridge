@@ -52,7 +52,10 @@ class APIProvider(TranslationProvider):
                     response = client.post(self.endpoint, json=payload, headers=headers)
                     response.raise_for_status()
                     data = response.json()
-                return str(data.get("translatedText", ""))
+                translated = str(data.get("translatedText", ""))
+                from voicebridge.translation.quality import sanitize_translation
+
+                return sanitize_translation(text, translated)
             except (httpx.HTTPError, ValueError) as exc:
                 last_error = exc
                 log.warning(
