@@ -90,8 +90,6 @@ class LivePreview:
         except Exception:
             self._ready.set()
             return
-        # Tcl must destroy the interpreter on the thread that created it.
-        # Keep widgets local and avoid a recursive closure retaining them until GC.
         try:
             root.title("VoiceBridge - Listening")
             root.geometry("520x180")

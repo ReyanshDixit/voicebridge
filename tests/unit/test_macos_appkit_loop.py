@@ -241,6 +241,51 @@ def test_appkit_loop_animates_drags_menu_settings_and_quits(monkeypatch, tmp_pat
     assert avatar._timer is None
 
 
+def test_settings_window_opens_after_loop_starts() -> None:
+    if _spawn_if_needed("test_settings_window_opens_after_loop_starts"):
+        return
+    _require_appkit()
+    from voicebridge.ui.macos_ui import MacOSAvatar, loop_is_running, show_macos_settings
+
+    avatar = MacOSAvatar(
+        on_toggle=lambda: None,
+        on_settings=lambda: None,
+        on_quit=lambda: None,
+        favorites=["en"],
+        x=60,
+        y=60,
+    )
+    avatar.build()
+    shown = {"window": None, "loop": False}
+
+    def open_settings():
+        shown["loop"] = loop_is_running()
+        show_macos_settings()
+
+    avatar.schedule(open_settings)
+
+    def wait_for_settings():
+        from voicebridge.ui import macos_ui
+
+        app = macos_ui.ensure_application()
+        for candidate in app.windows():
+            if str(candidate.title() or "") == "VoiceBridge Settings" and candidate.isVisible():
+                shown["window"] = candidate
+                return True
+        return False
+
+    def check_settings():
+        assert shown["loop"] is True
+        window = shown["window"]
+        assert window is not None
+        assert window.isVisible()
+        window.orderOut_(None)
+        return True
+
+    _drive_avatar(avatar, [wait_for_settings, check_settings])
+    assert shown["window"] is not None
+
+
 def test_permission_dialog_buttons_work_after_loop_starts() -> None:
     if _spawn_if_needed("test_permission_dialog_buttons_work_after_loop_starts"):
         return
