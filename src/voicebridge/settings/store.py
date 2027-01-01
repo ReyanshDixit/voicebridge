@@ -28,7 +28,7 @@ def _restrict_windows_acl(path: Path) -> None:
             str(path),
             "/inheritance:r",
             "/grant:r",
-            f"{user}:(R,W)",
+            f"{user}:(OI)(CI)M" if path.is_dir() else f"{user}:(M)",
         ],
         check=False,
         capture_output=True,

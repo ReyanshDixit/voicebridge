@@ -25,7 +25,7 @@ voicebridge download-models
 voicebridge run
 ```
 
-Windows UI Automation needs the `windows` extra (`uiautomation` and `comtypes`). Notepad injection checks live in `tests/integration/test_windows_notepad.py` and run when `VOICEBRIDGE_WINDOWS_E2E=1`.
+Windows UI Automation needs the `windows` extra (`uiautomation` and `comtypes`). The `windows-e2e` CI job runs `tests/integration/test_windows_notepad.py` for live Notepad injection and password-field refusal.
 
 ### Linux
 

@@ -1,3 +1,4 @@
+import threading
 from typing import Any
 
 from voicebridge.focus.base import FocusDetector, FocusTarget
@@ -5,6 +6,48 @@ from voicebridge.focus.gating import app_is_allowlisted, classify_editable
 from voicebridge.logging_setup import get_logger
 
 log = get_logger(__name__)
+_UIA_THREAD = threading.local()
+_COINIT_APARTMENTTHREADED = 0x2
+
+
+def ensure_uia_thread() -> None:
+    if getattr(_UIA_THREAD, "ready", False):
+        return
+    try:
+        import ctypes
+
+        windll = getattr(ctypes, "windll", None)
+        if windll is not None:
+            windll.ole32.CoInitializeEx(None, _COINIT_APARTMENTTHREADED)
+    except Exception:
+        pass
+    try:
+        import uiautomation as auto
+
+        auto.InitializeUIAutomationInCurrentThread()
+    except Exception:
+        pass
+    _UIA_THREAD.ready = True
+
+
+def release_uia_thread() -> None:
+    if not getattr(_UIA_THREAD, "ready", False):
+        return
+    try:
+        import uiautomation as auto
+
+        auto.UninitializeUIAutomationInCurrentThread()
+    except Exception:
+        pass
+    try:
+        import ctypes
+
+        windll = getattr(ctypes, "windll", None)
+        if windll is not None:
+            windll.ole32.CoUninitialize()
+    except Exception:
+        pass
+    _UIA_THREAD.ready = False
 
 
 def _window_title(active: Any) -> str:
@@ -176,12 +219,14 @@ class WindowsFocusDetector(FocusDetector):
         )
 
     def _focused_control(self) -> Any:
+        ensure_uia_thread()
         try:
             import uiautomation as auto
 
             return auto.GetFocusedControl()
         except Exception:
             pass
+        uia = None
         try:
             import comtypes.client
 
@@ -193,6 +238,8 @@ class WindowsFocusDetector(FocusDetector):
         except Exception as exc:
             log.warning("windows_uia_unavailable", error=str(exc))
             return None
+        finally:
+            uia = None
 
     def _foreground(self) -> tuple[str, str, int]:
         return foreground_window_info()

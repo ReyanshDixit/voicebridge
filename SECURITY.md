@@ -8,6 +8,8 @@ Only one VoiceBridge process can run at a time. The instance lock file lives in 
 
 Password and other secure fields are detected through UI Automation on Windows and are never used as injection targets. Linux Wayland sessions without an X11 display cannot inspect focus or paste text; VoiceBridge logs that limitation and skips those actions.
 
-CI pins GitHub Actions to commit SHAs, grants least-privilege workflow permissions, and runs `pip-audit` against installed dependencies. Pillow 13.0.0 reports CVE-2026-137940. The upstream fix is scheduled for Pillow 13.1.0, which was not published when this audit exception was added.
+CI pins GitHub Actions to commit SHAs, grants least-privilege workflow permissions, and runs `pip-audit` against installed dependencies.
+
+Tracking: CVE-2026-137940 affects Pillow through 13.0.0. The fix is Pillow 13.1.0. PyPI still published 13.0.0 as the latest release when this note was written, so CI ignores only `CVE-2026-137940` until 13.1.0 is available. Remove the ignore and raise the Pillow floor after that release.
 
 Report vulnerabilities privately through GitHub Security Advisories for this repository. Do not open public issues for security reports.

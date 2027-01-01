@@ -1,3 +1,4 @@
+import sys
 import tkinter as tk
 from tkinter import messagebox, ttk
 
@@ -10,12 +11,10 @@ from voicebridge.languages import (
 )
 from voicebridge.platform.autostart import set_launch_at_login
 from voicebridge.settings.schema import Settings
-from voicebridge.ui.avatar import RoundedButton, business_font
+from voicebridge.ui.avatar import BUSINESS_FONT, RoundedButton, business_font
 
 
 def show_settings() -> None:
-    import sys
-
     if sys.platform == "darwin":
         from voicebridge.ui.macos_ui import show_macos_settings
 
@@ -30,7 +29,7 @@ def show_tk_settings(on_ready=None) -> None:
     root.geometry("560x760")
     root.attributes("-topmost", True)
     root.configure(bg="#111827")
-    font = business_font(11)
+    font = BUSINESS_FONT if sys.platform.startswith("win") else business_font(11)
 
     settings = load_settings()
     frame = tk.Frame(root, bg="#111827", padx=16, pady=16)

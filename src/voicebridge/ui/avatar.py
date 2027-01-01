@@ -99,7 +99,7 @@ class RoundedButton:
             self._height // 2,
             text=self._text,
             fill=self._fg,
-            font=business_font(11),
+            font=BUSINESS_FONT if sys.platform.startswith("win") else business_font(11),
         )
 
     def _on_click(self, _event: Any) -> None:
@@ -357,7 +357,7 @@ class FloatingAvatar:
             text="Settings",
             bg="#1f2937",
             fg="#e5e7eb",
-            font=business_font(11),
+            font=BUSINESS_FONT if sys.platform.startswith("win") else business_font(11),
         ).pack(side="left", padx=8)
         langs = tk.Frame(menu, bg="#1f2937")
         langs.pack(fill="x", padx=8, pady=4)

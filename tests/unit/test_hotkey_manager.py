@@ -46,6 +46,8 @@ def test_start_registers_listener_once(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_hotkey_callback_runs_and_errors_are_logged(monkeypatch: pytest.MonkeyPatch) -> None:
+    from structlog.testing import capture_logs
+
     events: list[str] = []
 
     def factory(mapping: object) -> FakeListener:
@@ -61,5 +63,10 @@ def test_hotkey_callback_runs_and_errors_are_logged(monkeypatch: pytest.MonkeyPa
         raise RuntimeError("callback failed")
 
     failing = HotkeyManager("<ctrl>+<shift>+v", boom)
-    failing._on_hotkey()
+    with capture_logs() as logs:
+        failing._on_hotkey()
+    assert any(
+        item.get("event") == "hotkey_callback_error" and item.get("error") == "callback failed"
+        for item in logs
+    )
     hotkeys.stop()

@@ -45,21 +45,66 @@ class LinuxFocusDetector(FocusDetector):
         )
 
     def _active_title(self) -> str:
-        for command in (
-            ["xdotool", "getactivewindow", "getwindowname"],
-            ["wmctrl", "-lp"],
-        ):
-            try:
-                output = subprocess.check_output(
-                    command,
-                    timeout=0.4,
-                    stderr=subprocess.DEVNULL,
-                    text=True,
-                )
-            except Exception:
+        try:
+            output = subprocess.check_output(
+                ["xdotool", "getactivewindow", "getwindowname"],
+                timeout=0.4,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            )
+            title = output.strip()
+            if title:
+                return title
+        except Exception:
+            pass
+        return self._wmctrl_active_title()
+
+    def _active_window_id(self) -> int:
+        try:
+            output = subprocess.check_output(
+                ["xdotool", "getactivewindow"],
+                timeout=0.4,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            )
+            return int(output.strip(), 0)
+        except Exception:
+            pass
+        try:
+            output = subprocess.check_output(
+                ["xprop", "-root", "_NET_ACTIVE_WINDOW"],
+                timeout=0.4,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            )
+            token = output.strip().split()[-1]
+            return int(token, 16)
+        except Exception:
+            return 0
+
+    def _wmctrl_active_title(self) -> str:
+        active = self._active_window_id()
+        if not active:
+            return ""
+        try:
+            output = subprocess.check_output(
+                ["wmctrl", "-lp"],
+                timeout=0.4,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            )
+        except Exception:
+            return ""
+        for line in output.splitlines():
+            parts = line.split(None, 4)
+            if len(parts) < 5:
                 continue
-            if command[0] == "xdotool":
-                return output.strip()
+            try:
+                window_id = int(parts[0], 16)
+            except ValueError:
+                continue
+            if window_id == active:
+                return parts[4].strip()
         return ""
 
     def _looks_like_text_entry(self, title: str) -> bool:

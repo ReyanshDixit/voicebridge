@@ -202,10 +202,9 @@ def test_windows_lock_path_with_fake_msvcrt(
     recovered.release()
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows process query")
 def test_windows_dead_pid_is_not_running() -> None:
     from voicebridge.platform.instance_lock import _windows_pid_is_running
 
-    if os.name != "nt":
-        return
     assert _windows_pid_is_running(999_999_999) is False
     assert _windows_pid_is_running(os.getpid()) is True
