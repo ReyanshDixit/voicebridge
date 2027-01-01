@@ -5,13 +5,13 @@ from voicebridge.core.pipeline import Pipeline
 
 class SlowASR:
     def transcribe(self, pcm, sample_rate):
-        time.sleep(0.05)
+        time.sleep(0.15)
         return "hello"
 
 
 class SlowLID:
     def detect(self, pcm, sample_rate):
-        time.sleep(0.05)
+        time.sleep(0.15)
         return "en"
 
 
@@ -40,9 +40,10 @@ def test_concurrent_asr_and_lid_faster_than_sequential() -> None:
     result = pipeline.run(pcm=b"\x00\x01", sample_rate=16000, target_language="en")
     elapsed = time.perf_counter() - started
     assert result.source_text == "hello"
-    assert elapsed < 0.12
-    assert result.timings["asr"] >= 0.04
-    assert result.timings["lid"] >= 0.04
+    sequential = result.timings["asr"] + result.timings["lid"]
+    assert result.timings["asr"] >= 0.12
+    assert result.timings["lid"] >= 0.12
+    assert elapsed < sequential - 0.05
 
 
 def test_precomputed_source_text_skips_asr() -> None:
