@@ -1,17 +1,26 @@
+import contextlib
 import tempfile
 from pathlib import Path
 
 from voicebridge.core.pipeline import PipelineResult
 
 
+def _legacy_preview_paths() -> tuple[Path, Path]:
+    root = Path(tempfile.gettempdir())
+    return root / "voicebridge_source.txt", root / "voicebridge_target.txt"
+
+
+def _purge_legacy_preview_files() -> None:
+    for path in _legacy_preview_paths():
+        with contextlib.suppress(OSError):
+            path.unlink(missing_ok=True)
+
+
 def confirm_preview(result: PipelineResult) -> str | None:
-    source_path = Path(tempfile.gettempdir()) / "voicebridge_source.txt"
-    target_path = Path(tempfile.gettempdir()) / "voicebridge_target.txt"
-    source_path.write_text(result.source_text, encoding="utf-8")
-    target_path.write_text(result.translated_text, encoding="utf-8")
+    _purge_legacy_preview_files()
     if not _has_tkinter():
         return result.translated_text
-    return _run_preview(source_path, target_path)
+    return _run_preview(result)
 
 
 def _has_tkinter() -> bool:
@@ -23,36 +32,42 @@ def _has_tkinter() -> bool:
         return False
 
 
-def _run_preview(source_path: Path, target_path: Path) -> str | None:
+def _run_preview(result: PipelineResult) -> str | None:
     import tkinter as tk
     from tkinter import ttk
 
     root = tk.Tk()
     root.title("VoiceBridge - Confirm")
-    root.geometry("520x360")
+    root.geometry("520x400")
     root.attributes("-topmost", True)
 
     frame = ttk.Frame(root, padding=12)
     frame.pack(fill="both", expand=True)
 
+    if result.language_fallback:
+        ttk.Label(
+            frame,
+            text=f"Language detection fell back to {result.source_language}",
+        ).pack(anchor="w", pady=(0, 8))
+
     ttk.Label(frame, text="Source").pack(anchor="w")
     source_text = tk.Text(frame, height=4)
-    source_text.insert("1.0", source_path.read_text(encoding="utf-8"))
+    source_text.insert("1.0", result.source_text)
     source_text.pack(fill="x", pady=(2, 8))
 
     ttk.Label(frame, text="Translated").pack(anchor="w")
     target_text = tk.Text(frame, height=6)
-    target_text.insert("1.0", target_path.read_text(encoding="utf-8"))
+    target_text.insert("1.0", result.translated_text)
     target_text.pack(fill="both", expand=True, pady=(2, 8))
 
-    result: dict[str, str | None] = {"value": None}
+    outcome: dict[str, str | None] = {"value": None}
 
     def accept() -> None:
-        result["value"] = target_text.get("1.0", "end").strip()
+        outcome["value"] = target_text.get("1.0", "end").strip()
         root.destroy()
 
     def cancel() -> None:
-        result["value"] = None
+        outcome["value"] = None
         root.destroy()
 
     buttons = ttk.Frame(frame)
@@ -61,4 +76,5 @@ def _run_preview(source_path: Path, target_path: Path) -> str | None:
     ttk.Button(buttons, text="Insert", command=accept).pack(side="right")
 
     root.mainloop()
-    return result["value"]
+    _purge_legacy_preview_files()
+    return outcome["value"]

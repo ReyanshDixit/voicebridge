@@ -1,3 +1,4 @@
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, field_validator
 
@@ -14,6 +15,7 @@ class Settings(BaseModel):
     audio_device: int | None = None
     auto_inject: bool = False
     preview_enabled: bool = True
+    argos_allow_download: bool = False
     log_level: str = "INFO"
     theme: str = "system"
 
@@ -38,6 +40,16 @@ class Settings(BaseModel):
                 raise ValueError(
                     f"malformed hotkey token {token!r} in {value!r}; wrap special keys in <>"
                 )
+        return value
+
+    @field_validator("api_endpoint")
+    @classmethod
+    def validate_api_endpoint(cls, value: str) -> str:
+        if not value:
+            return value
+        parsed = urlparse(value)
+        if parsed.scheme != "https" or not parsed.netloc:
+            raise ValueError("translation API endpoint must use HTTPS")
         return value
 
     class Config:
