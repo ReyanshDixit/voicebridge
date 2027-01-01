@@ -8,7 +8,7 @@ from voicebridge.settings.schema import Settings
 def show_settings() -> None:
     root = tk.Tk()
     root.title("VoiceBridge - Settings")
-    root.geometry("480x560")
+    root.geometry("480x620")
     root.attributes("-topmost", True)
 
     settings = load_settings()
@@ -44,6 +44,7 @@ def show_settings() -> None:
     add_text("API endpoint (HTTPS, if provider=api)", settings.api_endpoint, "api_endpoint")
     add_text("API key (if provider=api)", settings.api_key, "api_key", secret=True)
     add_text("ASR model path (blank for default)", settings.asr_model_path, "asr_model_path")
+    add_text("Silence timeout seconds (0.3-3.0)", str(settings.silence_seconds), "silence_seconds")
     add_bool("Auto-inject without preview", settings.auto_inject, "auto_inject")
     add_bool("Enable preview window", settings.preview_enabled, "preview_enabled")
     add_bool(
@@ -65,6 +66,7 @@ def show_settings() -> None:
                 "auto_inject": fields["auto_inject"].get(),
                 "preview_enabled": fields["preview_enabled"].get(),
                 "argos_allow_download": fields["argos_allow_download"].get(),
+                "silence_seconds": float(fields["silence_seconds"].get()),
             }
             new_settings = Settings(**{**settings.model_dump(), **payload})
             save_settings(new_settings)

@@ -11,6 +11,7 @@ from voicebridge.core.pipeline import Pipeline, PipelineResult
 from voicebridge.core.state_machine import State, StateMachine
 from voicebridge.injection.base import TextInjector
 from voicebridge.logging_setup import get_logger
+from voicebridge.ui.live_preview import LivePreview
 from voicebridge.ui.preview_window import confirm_preview
 
 log = get_logger(__name__)
@@ -21,6 +22,7 @@ class OrchestratorConfig:
     max_retries: int = 2
     preview_enabled: bool = True
     auto_inject: bool = False
+    live_preview: bool = True
 
 
 class Orchestrator:
@@ -158,12 +160,44 @@ class Orchestrator:
 
     async def _handle_trigger(self) -> None:
         settings = load_settings()
+        self.vad.silence_seconds = float(getattr(settings, "silence_seconds", 0.65))
         self._transition(State.LISTENING)
+        asr = getattr(self.pipeline, "asr", None)
+        live = None
+        streamed_text = None
+        detected_language = settings.source_language_override
+        if asr is not None and callable(getattr(asr, "begin_live", None)):
+            try:
+                asr.begin_live(settings.source_language_override)
+            except Exception as exc:
+                log.warning("asr_live_start_failed", error=str(exc))
+        live_preview_enabled = getattr(self.config, "live_preview", True)
+        if (
+            live_preview_enabled
+            and self.config.preview_enabled
+            and not self.config.auto_inject
+            and getattr(settings, "preview_enabled", True)
+        ):
+            live = LivePreview(language=settings.target_language or "en")
+            live.start()
         self.capture.start()
         try:
-            pcm = await self._record_until_silence()
+            pcm = await self._record_until_silence(asr=asr, live=live)
         finally:
             self.capture.stop()
+            if live is not None:
+                live.close()
+        if asr is not None and callable(getattr(asr, "finish_live", None)):
+            try:
+                streamed_text = asr.finish_live()
+                detected_language = (
+                    settings.source_language_override
+                    or getattr(asr, "last_language", None)
+                    or detected_language
+                )
+            except Exception as exc:
+                log.warning("asr_live_finish_failed", error=str(exc))
+                streamed_text = None
         if self._cancel.is_set():
             self._transition(State.IDLE)
             return
@@ -180,6 +214,8 @@ class Orchestrator:
                 sample_rate=self.capture.sample_rate,
                 target_language=settings.target_language,
                 source_language_override=settings.source_language_override,
+                source_text=streamed_text or None,
+                detected_language=detected_language,
             ),
         )
         if self._cancel.is_set():
@@ -202,7 +238,7 @@ class Orchestrator:
         self._injected.append(final_text)
         self._transition(State.IDLE)
 
-    async def _record_until_silence(self) -> bytes:
+    async def _record_until_silence(self, asr=None, live=None) -> bytes:
         loop = asyncio.get_event_loop()
         chunks: list[bytes] = []
         speech_started = False
@@ -233,6 +269,10 @@ class Orchestrator:
                 chunks.append(frame)
                 if silent_frames >= max_silent_frames:
                     break
+            if speech_started and asr is not None and callable(getattr(asr, "push_live", None)):
+                partial = await loop.run_in_executor(None, asr.push_live, frame)
+                if live is not None and partial:
+                    live.update(partial)
         if not speech_started:
             return b""
         return b"".join(chunks)

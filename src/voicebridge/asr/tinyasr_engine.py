@@ -119,6 +119,10 @@ class ASREngine:
         self.language = language
         self.model_id = model_id
         self._api: Any = None
+        self.last_language: str | None = language
+        self._live_stream: Any = None
+        self._live_words: list[str] = []
+        self._live_partial = ""
 
     def _ensure(self) -> None:
         if self._api is not None:
@@ -139,6 +143,94 @@ class ASREngine:
         if self.model_path is not None:
             kwargs["model_path"] = str(self.model_path)
         self._api = mod.TinyASR(**kwargs)
+
+    def warmup(self) -> None:
+        self._ensure()
+
+    def supports_streaming(self) -> bool:
+        try:
+            self._ensure()
+            return hasattr(self._api, "stream")
+        except ASRError:
+            return False
+
+    def begin_live(self, language: str | None = None) -> None:
+        self._ensure()
+        self.close_live()
+        self._live_words = []
+        self._live_partial = ""
+        self.last_language = language or self.language
+        if not hasattr(self._api, "stream"):
+            return
+        stream_kwargs = {}
+        chosen = language or self.language
+        if chosen:
+            stream_kwargs["language"] = chosen
+        self._live_stream = self._api.stream(**stream_kwargs)
+        self._live_stream.__enter__()
+
+    def push_live(self, pcm: bytes) -> str:
+        if self._live_stream is None or not pcm:
+            return self.live_text()
+        chunk = pcm if len(pcm) % 2 == 0 else pcm[:-1]
+        if not chunk:
+            return self.live_text()
+        max_chunk = 16000 * 2
+        offset = 0
+        while offset < len(chunk):
+            piece = chunk[offset : offset + max_chunk]
+            for event in self._live_stream.push(piece):
+                self._consume_live_event(event)
+            offset += max_chunk
+        return self.live_text()
+
+    def finish_live(self) -> str:
+        if self._live_stream is None:
+            return " ".join(self._live_words).strip()
+        try:
+            for event in self._live_stream.finish():
+                self._consume_live_event(event)
+        finally:
+            self.close_live()
+        self._live_partial = ""
+        return " ".join(part for part in self._live_words if part).strip()
+
+    def close_live(self) -> None:
+        stream = self._live_stream
+        self._live_stream = None
+        if stream is None:
+            return
+        try:
+            stream.__exit__(None, None, None)
+        except Exception:
+            try:
+                stream.close()
+            except Exception:
+                return
+
+    def live_text(self) -> str:
+        parts = [part for part in self._live_words if part]
+        if self._live_partial:
+            parts.append(self._live_partial)
+        return " ".join(parts).strip()
+
+    def _consume_live_event(self, event: Any) -> None:
+        code = getattr(event, "code", None)
+        if code:
+            self.last_language = str(code)
+        words = self._event_words(event)
+        if getattr(event, "open", None) is not None or getattr(event, "tail", None) is not None:
+            open_words = [
+                str(getattr(word, "text", word)) for word in (getattr(event, "open", ()) or ())
+            ]
+            tail_words = [
+                str(getattr(word, "text", word)) for word in (getattr(event, "tail", ()) or ())
+            ]
+            self._live_partial = " ".join(open_words + tail_words).strip()
+            return
+        if words:
+            self._live_words.extend(words)
+            self._live_partial = ""
 
     def _ensure_models(self) -> Path | None:
         from voicebridge.config import models_dir
@@ -183,9 +275,15 @@ class ASREngine:
                 if not chunk:
                     break
                 for event in stream.push(chunk):
+                    code = getattr(event, "code", None)
+                    if code:
+                        self.last_language = str(code)
                     words.extend(self._event_words(event))
                 offset += max_chunk
             for event in stream.finish():
+                code = getattr(event, "code", None)
+                if code:
+                    self.last_language = str(code)
                 words.extend(self._event_words(event))
         return " ".join(part for part in words if part).strip()
 
@@ -199,13 +297,6 @@ class ASREngine:
             if text:
                 texts.append(str(text))
         return texts
-
-    def supports_streaming(self) -> bool:
-        try:
-            mod = _import_tinyasr()
-            return hasattr(mod, "TinyASRStream") or hasattr(mod, "Model")
-        except ASRError:
-            return False
 
 
 def download_default_models(target: Path) -> None:

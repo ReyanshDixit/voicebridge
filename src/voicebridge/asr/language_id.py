@@ -37,6 +37,9 @@ class LanguageIdentifier:
             self._unavailable = True
             self._model = None
 
+    def warmup(self) -> None:
+        self._ensure()
+
     def detect(self, pcm: bytes, sample_rate: int) -> LanguageDetection:
         self._ensure()
         if self._model is None:

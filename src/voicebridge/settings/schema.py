@@ -16,6 +16,7 @@ class Settings(BaseModel):
     auto_inject: bool = False
     preview_enabled: bool = True
     argos_allow_download: bool = False
+    silence_seconds: float = 0.65
     log_level: str = "INFO"
     theme: str = "system"
 
@@ -41,6 +42,14 @@ class Settings(BaseModel):
                     f"malformed hotkey token {token!r} in {value!r}; wrap special keys in <>"
                 )
         return value
+
+    @field_validator("silence_seconds")
+    @classmethod
+    def validate_silence_seconds(cls, value: float) -> float:
+        seconds = float(value)
+        if seconds < 0.3 or seconds > 3.0:
+            raise ValueError("silence_seconds must be between 0.3 and 3.0")
+        return seconds
 
     @field_validator("api_endpoint")
     @classmethod

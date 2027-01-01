@@ -55,7 +55,15 @@ class FakePipeline:
         self.calls = 0
         self.last_pcm = b""
 
-    def run(self, pcm, sample_rate, target_language, source_language_override=None):
+    def run(
+        self,
+        pcm,
+        sample_rate,
+        target_language,
+        source_language_override=None,
+        source_text=None,
+        detected_language=None,
+    ):
         self.calls += 1
         self.last_pcm = pcm
         time.sleep(0.05)

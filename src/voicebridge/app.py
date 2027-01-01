@@ -21,7 +21,12 @@ from voicebridge.injection.macos_injector import MacOSInjector
 from voicebridge.injection.windows_injector import WindowsInjector
 from voicebridge.logging_setup import get_logger
 from voicebridge.platform.detector import Platform, detect_platform
-from voicebridge.platform.permissions import ensure_accessibility, ensure_microphone
+from voicebridge.platform.permissions import (
+    ensure_accessibility,
+    ensure_microphone,
+    macos_permission_report,
+    missing_permission_message,
+)
 from voicebridge.translation import create_provider
 from voicebridge.translation.base import TranslationProvider
 from voicebridge.ui.settings_window import show_settings
@@ -90,7 +95,13 @@ def run_app() -> None:
     if not ensure_microphone():
         log.warning("microphone_unavailable")
     macos = detect_platform() in (Platform.MACOS_INTEL, Platform.MACOS_APPLE_SILICON)
-    if macos and not ensure_accessibility():
+    permission_message = ""
+    if macos:
+        permission_message = missing_permission_message(macos_permission_report())
+        if permission_message:
+            log.warning("macos_permissions_missing", detail=permission_message)
+            _show_permission_dialog(permission_message)
+    elif not ensure_accessibility():
         log.warning("accessibility_not_granted")
 
     capture = AudioCapture(
@@ -98,7 +109,10 @@ def run_app() -> None:
         block_size=512,
         device=settings.audio_device,
     )
-    vad = VoiceActivityDetector(sample_rate=16000)
+    vad = VoiceActivityDetector(
+        sample_rate=16000,
+        silence_seconds=settings.silence_seconds,
+    )
     asr = ASREngine(
         model_path=Path(settings.asr_model_path) if settings.asr_model_path else None,
     )
@@ -171,6 +185,17 @@ def run_app() -> None:
         on_quit=quit_app,
     )
     tray.start()
+    if permission_message:
+        tray.notify("VoiceBridge permissions", permission_message)
+
+    def warmup_models() -> None:
+        try:
+            pipeline.warmup()
+            log.info("models_warmed")
+        except Exception as exc:
+            log.warning("model_warmup_failed", error=str(exc))
+
+    threading.Thread(target=warmup_models, daemon=True).start()
 
     started_holder["task"] = asyncio.run_coroutine_threadsafe(orchestrator.start(), loop)
     try:
@@ -190,6 +215,19 @@ def run_app() -> None:
         capture.stop()
         loop.call_soon_threadsafe(loop.stop)
         loop_thread.join(timeout=2)
+
+
+def _show_permission_dialog(message: str) -> None:
+    try:
+        import tkinter as tk
+        from tkinter import messagebox
+
+        root = tk.Tk()
+        root.withdraw()
+        messagebox.showwarning("VoiceBridge permissions", message)
+        root.destroy()
+    except Exception as exc:
+        log.warning("permission_dialog_failed", error=str(exc))
 
 
 def run_settings_window() -> None:
