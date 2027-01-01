@@ -1,3 +1,4 @@
+import importlib
 from collections.abc import Callable
 from typing import Any
 
@@ -13,6 +14,15 @@ ProviderFactory = Callable[[Any], TranslationProvider | None]
 
 
 def _argos_factory(settings: Any) -> TranslationProvider | None:
+    try:
+        importlib.import_module("argostranslate")
+    except ImportError:
+        log.warning(
+            "translation_provider_unavailable",
+            provider="argos",
+            hint="argostranslate not installed. Run: pip install argostranslate",
+        )
+        return None
     return ArgosProvider()
 
 

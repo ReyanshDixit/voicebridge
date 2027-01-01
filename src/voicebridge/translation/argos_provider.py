@@ -18,11 +18,14 @@ class ArgosProvider(TranslationProvider):
         try:
             import argostranslate.package as ap
             import argostranslate.translate as at
+
             self._argos = at
             self._packages = ap
             self._loaded = True
         except ImportError as exc:
-            raise RuntimeError("argostranslate not installed") from exc
+            raise RuntimeError(
+                "argostranslate not installed. Run: pip install argostranslate"
+            ) from exc
 
     def translate(self, text: str, source_language: str, target_language: str) -> str:
         self._ensure()

@@ -3,7 +3,10 @@ from typing import Protocol
 
 from voicebridge.asr.language_id import LanguageIdentifier
 from voicebridge.asr.tinyasr_engine import ASREngine
+from voicebridge.logging_setup import get_logger
 from voicebridge.translation.base import TranslationProvider
+
+log = get_logger(__name__)
 
 
 @dataclass
@@ -47,7 +50,17 @@ class Pipeline:
                 target_language=target_language,
                 translation_applied=False,
             )
-        translated = self.translator.translate(text, detected, target_language)
+        try:
+            translated = self.translator.translate(text, detected, target_language)
+        except Exception as exc:
+            log.warning("translation_skipped", error=str(exc))
+            return PipelineResult(
+                source_text=text,
+                source_language=detected,
+                translated_text=text,
+                target_language=target_language,
+                translation_applied=False,
+            )
         return PipelineResult(
             source_text=text,
             source_language=detected,

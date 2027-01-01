@@ -3,7 +3,16 @@ from unittest.mock import MagicMock
 
 import pytest
 
-for _name in ("sounddevice", "pynput", "pynput.keyboard", "pygetwindow", "pystray"):
+for _name in (
+    "sounddevice",
+    "pynput",
+    "pynput.keyboard",
+    "pygetwindow",
+    "pystray",
+    "tkinter",
+    "tkinter.ttk",
+    "tkinter.messagebox",
+):
     try:
         __import__(_name)
     except Exception:

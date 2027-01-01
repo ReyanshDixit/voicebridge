@@ -7,7 +7,7 @@ from voicebridge.logging_setup import get_logger
 log = get_logger(__name__)
 
 
-class HotkeyError(RuntimeError):
+class HotkeyError(Exception):
     pass
 
 
@@ -23,10 +23,8 @@ class HotkeyManager:
         try:
             self._listener = keyboard.GlobalHotKeys({self.hotkey: self._on_hotkey})
         except ValueError as exc:
-            raise HotkeyError(
-                f"invalid hotkey {self.hotkey!r}: {exc}. "
-                "Wrap special keys in <>, for example <ctrl>+<alt>+<space>."
-            ) from exc
+            token = exc.args[0] if exc.args else self.hotkey
+            raise HotkeyError(f"invalid hotkey {self.hotkey!r}: offending token {token!r}") from exc
         self._listener.start()
         log.info("hotkey_registered", hotkey=self.hotkey)
 
@@ -35,6 +33,11 @@ class HotkeyManager:
             return
         self._listener.stop()
         self._listener = None
+
+    def reload(self, hotkey: str) -> None:
+        self.stop()
+        self.hotkey = hotkey
+        self.start()
 
     def _on_hotkey(self) -> None:
         try:
