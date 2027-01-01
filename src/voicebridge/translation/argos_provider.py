@@ -3,6 +3,7 @@ import threading
 from typing import Any
 
 from voicebridge.logging_setup import get_logger
+from voicebridge.translation.argos_runtime import get_argos_engine, install_stanza_stub
 from voicebridge.translation.base import TranslationProvider
 from voicebridge.translation.quality import (
     has_translation_artifacts,
@@ -16,6 +17,8 @@ SAFE_CHUNK_TYPE = "MINISBD"
 
 def configure_argos_runtime() -> None:
     os.environ["ARGOS_CHUNK_TYPE"] = SAFE_CHUNK_TYPE
+    os.environ.setdefault("ARGOS_STANZA_AVAILABLE", "false")
+    install_stanza_stub()
     try:
         import argostranslate.settings as settings
 
@@ -26,6 +29,14 @@ def configure_argos_runtime() -> None:
             settings.chunk_type = SAFE_CHUNK_TYPE
     except Exception:
         return
+
+
+class _EngineAdapter:
+    def __init__(self) -> None:
+        self._engine = get_argos_engine()
+
+    def translate(self, text: str, source: str, target: str) -> str:
+        return self._engine.translate(text, source, target)
 
 
 class ArgosProvider(TranslationProvider):
@@ -43,9 +54,8 @@ class ArgosProvider(TranslationProvider):
         configure_argos_runtime()
         try:
             import argostranslate.package as ap
-            import argostranslate.translate as at
 
-            self._argos = at
+            self._argos = _EngineAdapter()
             self._packages = ap
             self._loaded = True
         except ImportError as exc:
@@ -94,6 +104,7 @@ class ArgosProvider(TranslationProvider):
                 path = pkg.download()
                 self._packages.install_from_path(path)
                 log.info("argos_package_installed", source=source, target=target)
+                get_argos_engine().clear()
                 return True
         return False
 

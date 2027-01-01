@@ -1,4 +1,3 @@
-import contextlib
 import queue
 
 import sounddevice as sd
@@ -69,8 +68,10 @@ class AudioCapture:
         payload = bytes(indata)
         if not payload:
             return
-        with contextlib.suppress(queue.Full):
+        try:
             self._queue.put_nowait(payload)
+        except queue.Full:
+            log.warning("audio_queue_full", maxsize=self._queue.maxsize)
 
     def list_devices(self) -> list[dict]:
         result = []

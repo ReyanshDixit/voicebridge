@@ -3,7 +3,8 @@ from typing import Any
 
 import numpy as np
 
-from voicebridge.asr.tinyasr_engine import ASRError, _import_tinyasr
+from voicebridge.asr.tinyasr_engine import ASRError, _import_tinyasr, _offline_requested
+from voicebridge.languages import TINYLID_LANGUAGES, intersect_languages, pick_allowed_language
 from voicebridge.logging_setup import get_logger
 
 log = get_logger(__name__)
@@ -17,12 +18,26 @@ class LanguageDetection:
 
 
 class LanguageIdentifier:
-    def __init__(self, fallback_language: str = "en", backend: str = "tinyasr") -> None:
+    def __init__(
+        self,
+        fallback_language: str = "en",
+        backend: str = "tinyasr",
+        allowed_languages: tuple[str, ...] | list[str] | None = None,
+        offline: bool | None = None,
+    ) -> None:
         self.fallback_language = fallback_language
         self.backend = backend
+        self.allowed_languages = tuple(allowed_languages or ())
+        self.offline = _offline_requested() if offline is None else bool(offline)
         self._model = None
         self._unavailable = False
         self._whisper: Any = None
+        self._last_probs: list[tuple[str, float]] = []
+
+    def set_allowed_languages(self, languages: tuple[str, ...] | list[str] | None) -> None:
+        self.allowed_languages = tuple(languages or ())
+        if self._whisper is not None:
+            self._whisper.allowed_languages = self.allowed_languages
 
     def _ensure(self) -> None:
         if self.backend == "whisper":
@@ -31,10 +46,11 @@ class LanguageIdentifier:
             try:
                 from voicebridge.asr.whisper_engine import WhisperEngine
 
-                self._whisper = WhisperEngine()
+                self._whisper = WhisperEngine(allowed_languages=self.allowed_languages)
                 self._whisper.warmup()
+                log.info("language_id_model_loaded", backend="whisper")
             except Exception as exc:
-                log.warning("language_id_unavailable", error=str(exc))
+                log.warning("language_id_unavailable", error=str(exc), backend="whisper")
                 self._unavailable = True
             return
         if self._model is not None or self._unavailable:
@@ -42,46 +58,56 @@ class LanguageIdentifier:
         try:
             mod = _import_tinyasr()
             if hasattr(mod, "Model"):
-                self._model = mod.Model("en-es-it-pt")
+                try:
+                    self._model = mod.Model("en-es-it-pt", offline=self.offline)
+                except TypeError:
+                    self._model = mod.Model("en-es-it-pt")
             elif hasattr(mod, "TinyLID"):
                 self._model = mod.TinyLID()
             else:
+                log.warning("language_id_unavailable", reason="no_lid_api")
                 self._unavailable = True
+                return
+            log.info("language_id_model_loaded", backend="tinyasr", offline=self.offline)
         except (ASRError, Exception) as exc:
-            log.warning("language_id_unavailable", error=str(exc))
+            log.warning("language_id_unavailable", error=str(exc), backend="tinyasr")
             self._unavailable = True
             self._model = None
 
     def warmup(self) -> None:
-        self._ensure()
-        if self._whisper is not None:
-            self._whisper.warmup()
+        try:
+            self._ensure()
+            if self._whisper is not None:
+                self._whisper.warmup()
+        except Exception as exc:
+            log.warning("language_id_warmup_failed", error=str(exc))
+            self._unavailable = True
 
     def detect(self, pcm: bytes, sample_rate: int) -> LanguageDetection:
+        try:
+            return self._detect(pcm, sample_rate)
+        except Exception as exc:
+            log.warning("language_id_error", error=str(exc))
+            return self._fallback("error")
+
+    def _detect(self, pcm: bytes, sample_rate: int) -> LanguageDetection:
         self._ensure()
         whisper_ready = self.backend == "whisper" and self._whisper is not None
         if self._model is None and not whisper_ready:
             log.warning(
                 "language_id_fallback",
                 reason="tinylid_unavailable",
-                language=self.fallback_language,
+                language=self._fallback_language(),
             )
-            return LanguageDetection(
-                language=self.fallback_language,
-                fallback=True,
-                reason="tinylid_unavailable",
-            )
+            return self._fallback("tinylid_unavailable")
         if not pcm:
             log.warning(
                 "language_id_fallback",
                 reason="empty_audio",
-                language=self.fallback_language,
+                language=self._fallback_language(),
             )
-            return LanguageDetection(
-                language=self.fallback_language,
-                fallback=True,
-                reason="empty_audio",
-            )
+            return self._fallback("empty_audio")
+        language = None
         try:
             if self.backend == "whisper":
                 language = self._detect_with_whisper(pcm, sample_rate)
@@ -94,14 +120,37 @@ class LanguageIdentifier:
             log.warning(
                 "language_id_fallback",
                 reason="undetected",
-                language=self.fallback_language,
+                language=self._fallback_language(),
             )
-            return LanguageDetection(
-                language=self.fallback_language,
-                fallback=True,
-                reason="undetected",
+            return self._fallback("undetected")
+        constrained = pick_allowed_language(
+            language,
+            self.allowed_languages,
+            self._fallback_language(),
+            self._last_probs,
+        )
+        if self.allowed_languages and constrained != language:
+            log.info(
+                "language_id_constrained",
+                detected=language,
+                language=constrained,
+                allowed=list(self.allowed_languages),
             )
-        return LanguageDetection(language=language, fallback=False)
+        return LanguageDetection(language=constrained, fallback=False)
+
+    def _fallback_language(self) -> str:
+        return pick_allowed_language(
+            self.fallback_language,
+            self.allowed_languages,
+            self.fallback_language,
+        )
+
+    def _fallback(self, reason: str) -> LanguageDetection:
+        return LanguageDetection(
+            language=self._fallback_language(),
+            fallback=True,
+            reason=reason,
+        )
 
     def _detect_with_model(self, pcm: bytes, sample_rate: int) -> str | None:
         if sample_rate != 16000:
@@ -109,10 +158,20 @@ class LanguageIdentifier:
         model = self._model
         if model is None:
             return None
+        allowed = intersect_languages(self.allowed_languages, TINYLID_LANGUAGES)
         if hasattr(model, "stream"):
             language = None
             max_chunk = 16000 * 2
-            with model.stream() as stream:
+            stream_kwargs: dict[str, Any] = {}
+            if len(allowed) == 1:
+                stream_kwargs["language"] = allowed[0]
+            elif allowed:
+                stream_kwargs["language"] = allowed
+            try:
+                stream_cm = model.stream(**stream_kwargs)
+            except TypeError:
+                stream_cm = model.stream()
+            with stream_cm as stream:
                 offset = 0
                 while offset < len(pcm):
                     chunk = pcm[offset : offset + max_chunk]
@@ -131,7 +190,16 @@ class LanguageIdentifier:
                         language = str(code)
             return language
         samples = np.frombuffer(pcm, dtype=np.int16)
-        result = model.detect(samples, sample_rate=sample_rate)
+        detect_kwargs: dict[str, Any] = {"sample_rate": sample_rate}
+        if allowed:
+            detect_kwargs["languages"] = allowed
+        try:
+            result = model.detect(samples, **detect_kwargs)
+        except TypeError:
+            result = model.detect(samples, sample_rate=sample_rate)
+        probs = getattr(result, "probabilities", None) or getattr(result, "probs", None)
+        if isinstance(probs, dict):
+            self._last_probs = [(str(code), float(score)) for code, score in probs.items()]
         return getattr(result, "language", None) or str(result)
 
     def _detect_with_whisper(self, pcm: bytes, sample_rate: int) -> str | None:
@@ -140,5 +208,11 @@ class LanguageIdentifier:
         engine = self._whisper
         if engine is None:
             return None
+        engine.allowed_languages = self.allowed_languages
+        detect = getattr(engine, "detect_language", None)
+        if callable(detect):
+            language = detect(pcm, sample_rate)
+            self._last_probs = list(getattr(engine, "last_language_probs", []) or [])
+            return language
         engine.transcribe(pcm, sample_rate)
         return engine.last_language

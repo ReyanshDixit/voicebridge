@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from voicebridge.languages import TINYASR_LANGUAGES, intersect_languages
 from voicebridge.logging_setup import get_logger
 
 log = get_logger(__name__)
@@ -18,6 +19,11 @@ REQUIRED_CACHE_IDS = (DEFAULT_MODEL_ID, "silero_vad")
 
 class ASRError(RuntimeError):
     pass
+
+
+def _offline_requested() -> bool:
+    value = os.environ.get("VOICEBRIDGE_ASR_OFFLINE", "").strip().lower()
+    return value in {"1", "true", "yes", "on"}
 
 
 def _import_tinyasr() -> Any:
@@ -114,35 +120,61 @@ class ASREngine:
         model_path: Path | None = None,
         language: str | None = None,
         model_id: str = DEFAULT_MODEL_ID,
+        allowed_languages: tuple[str, ...] | list[str] | None = None,
+        offline: bool | None = None,
     ) -> None:
         self.model_path = model_path
         self.language = language
         self.model_id = model_id
+        self.allowed_languages = tuple(allowed_languages or ())
+        self.offline = _offline_requested() if offline is None else bool(offline)
         self._api: Any = None
         self.last_language: str | None = language
         self._live_stream: Any = None
         self._live_words: list[str] = []
         self._live_partial = ""
 
+    def _stream_language(self, language: str | None = None) -> str | tuple[str, ...] | None:
+        chosen = language or self.language
+        if chosen:
+            return chosen
+        allowed = intersect_languages(self.allowed_languages, TINYASR_LANGUAGES)
+        if not allowed:
+            return None
+        if len(allowed) == 1:
+            return allowed[0]
+        return allowed
+
     def _ensure(self) -> None:
         if self._api is not None:
             return
-        mod = _import_tinyasr()
-        if self.model_path is None:
-            self.model_path = self._ensure_models()
-        if hasattr(mod, "Model"):
-            model_ref: str | Path
-            if self.model_path is not None and Path(self.model_path).is_file():
-                model_ref = Path(self.model_path)
-            else:
-                model_ref = self.model_id
-            self._api = mod.Model(model_ref)
-            verify_tinyasr_cache((self.model_id, "silero_vad"))
-            return
-        kwargs = {}
-        if self.model_path is not None:
-            kwargs["model_path"] = str(self.model_path)
-        self._api = mod.TinyASR(**kwargs)
+        try:
+            mod = _import_tinyasr()
+            if self.model_path is None:
+                self.model_path = self._ensure_models()
+            if hasattr(mod, "Model"):
+                model_ref: str | Path
+                if self.model_path is not None and Path(self.model_path).is_file():
+                    model_ref = Path(self.model_path)
+                else:
+                    model_ref = self.model_id
+                try:
+                    self._api = mod.Model(model_ref, offline=self.offline)
+                except TypeError:
+                    self._api = mod.Model(model_ref)
+                verify_tinyasr_cache((self.model_id, "silero_vad"))
+                log.info("tinyasr_model_loaded", model=self.model_id, offline=self.offline)
+                return
+            kwargs = {}
+            if self.model_path is not None:
+                kwargs["model_path"] = str(self.model_path)
+            self._api = mod.TinyASR(**kwargs)
+            log.info("tinyasr_model_loaded", model=self.model_id, offline=self.offline)
+        except ASRError:
+            raise
+        except Exception as exc:
+            log.error("tinyasr_model_load_failed", error=str(exc), offline=self.offline)
+            raise ASRError(f"tinyasr model load failed: {exc}") from exc
 
     def warmup(self) -> None:
         self._ensure()
@@ -163,7 +195,7 @@ class ASREngine:
         if not hasattr(self._api, "stream"):
             return
         stream_kwargs = {}
-        chosen = language or self.language
+        chosen = self._stream_language(language)
         if chosen:
             stream_kwargs["language"] = chosen
         self._live_stream = self._api.stream(**stream_kwargs)
@@ -238,8 +270,18 @@ class ASREngine:
         target = models_dir()
         marker = target / ".voicebridge-complete"
         if marker.exists():
-            verify_download_dir(target)
-            return target
+            try:
+                verify_download_dir(target)
+                verify_tinyasr_cache((self.model_id, "silero_vad"))
+                return target
+            except ASRError as exc:
+                log.warning("tinyasr_cache_corrupt", error=str(exc), target=str(target))
+                if self.offline:
+                    log.warning("tinyasr_offline_cache_unusable", target=str(target))
+                    return None
+        if self.offline:
+            log.warning("tinyasr_offline_models_missing", target=str(target))
+            return None
         try:
             download_default_models(target)
         except Exception as exc:
@@ -257,13 +299,13 @@ class ASREngine:
             return self._transcribe_stream(pcm)
         result = self._api.transcribe(
             np.frombuffer(pcm, dtype=np.int16),
-            language=self.language,
+            language=self._stream_language(),
         )
         return getattr(result, "text", str(result))
 
     def _transcribe_stream(self, pcm: bytes) -> str:
         words: list[str] = []
-        language = self.language
+        language = self._stream_language()
         max_chunk = 16000 * 2
         stream_kwargs = {"language": language} if language else {}
         with self._api.stream(**stream_kwargs) as stream:

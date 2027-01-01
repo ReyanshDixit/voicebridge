@@ -63,6 +63,7 @@ class FakePipeline:
         source_language_override=None,
         source_text=None,
         detected_language=None,
+        source_languages=None,
     ):
         self.calls += 1
         self.last_pcm = pcm
