@@ -18,7 +18,7 @@ class VoiceActivityDetector:
         samples = np.frombuffer(frame, dtype=np.int16).astype(np.float32) / 32768.0
         if samples.size == 0:
             return False
-        energy = float(np.sqrt(np.mean(samples ** 2)))
+        energy = float(np.sqrt(np.mean(samples**2)))
         return energy >= self.energy_threshold
 
     def frame_duration(self, block_size: int) -> float:

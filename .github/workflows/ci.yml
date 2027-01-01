@@ -28,9 +28,9 @@ jobs:
       - name: Type
         run: mypy src
       - name: Test
-        run: pytest --cov=voicebridge --cov-report=term-missing --cov-fail-under=50
+        run: pytest --cov=voicebridge --cov-report=term-missing --cov-fail-under=75
   eval:
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -44,6 +44,6 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev,asr]"
+          pip install -e ".[dev,asr,whisper]"
       - name: ASR eval
         run: pytest -m eval

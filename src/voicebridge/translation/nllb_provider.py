@@ -1,4 +1,3 @@
-
 from typing import Any
 
 from voicebridge.logging_setup import get_logger
