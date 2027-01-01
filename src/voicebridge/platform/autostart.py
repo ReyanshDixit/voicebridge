@@ -48,7 +48,9 @@ def launch_at_login_enabled() -> bool:
 
 
 def macos_launch_domain() -> str:
-    return f"gui/{os.getuid()}"
+    getuid = getattr(os, "getuid", None)
+    uid = int(getuid()) if callable(getuid) else 0
+    return f"gui/{uid}"
 
 
 def _launchctl(args: list[str]) -> subprocess.CompletedProcess[str]:
