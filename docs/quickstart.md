@@ -14,7 +14,7 @@ TinyASR 0.3 requires Python 3.12 or newer. The base package still supports Pytho
 
 1. Grant microphone permission when prompted.
 2. On macOS, grant Accessibility and Input Monitoring to your terminal or the app.
-3. Press the hotkey, speak, review the preview, and confirm insertion.
+3. Press the hotkey, speak, watch partial transcripts, review the preview, and confirm insertion. Recording ends after the configured silence timeout.
 
 Default hotkey: `<ctrl>+<alt>+space`.
 

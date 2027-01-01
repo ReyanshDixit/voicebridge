@@ -8,4 +8,10 @@ voicebridge run
 
 Use Python 3.12 or newer so the `asr` extra can install TinyASR.
 
-Grant Microphone, Accessibility, and Input Monitoring permissions when prompted.
+Grant each permission to the terminal or packaged app:
+
+1. Microphone: System Settings > Privacy & Security > Microphone
+2. Accessibility: System Settings > Privacy & Security > Accessibility
+3. Input Monitoring: System Settings > Privacy & Security > Input Monitoring
+
+VoiceBridge checks these at startup and shows a dialog plus tray notification for any that are missing. Restart the app after granting them.
