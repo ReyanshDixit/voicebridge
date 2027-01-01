@@ -23,6 +23,12 @@ DOT_POSITIONS = ((28.0, 34.0), (46.0, 26.0), (64.0, 34.0), (36.0, 54.0), (54.0, 
 _APPKIT: Any = None
 _FOUNDATION: Any = None
 _CLASSES: dict[str, Any] = {}
+_RETAINED: list[Any] = []
+
+
+def _retain(obj: Any) -> Any:
+    _RETAINED.append(obj)
+    return obj
 
 
 def appkit_available() -> bool:
@@ -46,13 +52,28 @@ def _load_appkit() -> tuple[Any, Any]:
     return _APPKIT, _FOUNDATION
 
 
-def _hex_color(value: str) -> Any:
-    appkit, _foundation = _load_appkit()
+def _rgb(value: str) -> tuple[float, float, float]:
     raw = value.lstrip("#")
     red = int(raw[0:2], 16) / 255.0
     green = int(raw[2:4], 16) / 255.0
     blue = int(raw[4:6], 16) / 255.0
+    return red, green, blue
+
+
+def _hex_color(value: str) -> Any:
+    appkit, _foundation = _load_appkit()
+    red, green, blue = _rgb(value)
     return appkit.NSColor.colorWithCalibratedRed_green_blue_alpha_(red, green, blue, 1.0)
+
+
+def _cg_color(value: str) -> Any:
+    red, green, blue = _rgb(value)
+    try:
+        from Quartz import CGColorCreateGenericRGB
+
+        return CGColorCreateGenericRGB(red, green, blue, 1.0)
+    except Exception:
+        return _hex_color(value).CGColor()
 
 
 def _business_font(size: float = 13.0) -> Any:
@@ -77,7 +98,7 @@ def _style_button(button: Any, title: str) -> None:
     layer = button.layer()
     if layer is not None:
         layer.setCornerRadius_(CORNER_RADIUS)
-        layer.setBackgroundColor_(_hex_color("#1f2937").CGColor())
+        layer.setBackgroundColor_(_cg_color("#1f2937"))
     button.setContentTintColor_(appkit.NSColor.whiteColor())
 
 
@@ -653,11 +674,10 @@ def build_settings_window() -> Any:
 
     save_button = appkit.NSButton.alloc().initWithFrame_(foundation.NSMakeRect(24, 24, 160, 40))
     _style_button(save_button, "Save")
-    save_target = classes["ActionTarget"].alloc().initWithCallback_(save)
+    save_target = _retain(classes["ActionTarget"].alloc().initWithCallback_(save))
     save_button.setTarget_(save_target)
     save_button.setAction_("invoke:")
     content.addSubview_(save_button)
-    window._voicebridge_save_target = save_target
     return window
 
 
@@ -703,15 +723,16 @@ def build_permission_window() -> Any:
         content.addSubview_(label)
         button = appkit.NSButton.alloc().initWithFrame_(foundation.NSMakeRect(320, y - 6, 176, 36))
         _style_button(button, "Open Settings")
-        target = classes["ActionTarget"].alloc().initWithCallback_(
-            lambda name=status.name: open_permission_pane(name)
+        target = _retain(
+            classes["ActionTarget"].alloc().initWithCallback_(
+                lambda name=status.name: open_permission_pane(name)
+            )
         )
         targets.append(target)
         button.setTarget_(target)
         button.setAction_("invoke:")
         content.addSubview_(button)
         y -= 56
-    window._voicebridge_targets = targets
     return window
 
 
