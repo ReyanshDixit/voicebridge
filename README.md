@@ -6,8 +6,13 @@ Speak in any language, get transcribed and translated text injected into the app
 ## Quick Start
 
 ```bash
-pipx install -e . && voicebridge run
+pip install -e ".[asr,translate]"
+voicebridge download-models
+voicebridge run
 ```
+
+The `asr` extra requires Python 3.12 or newer because TinyASR 0.3 publishes wheels for that runtime.
+On first run, grant microphone access. macOS also needs Accessibility and Input Monitoring.
 
 ## Features
 
@@ -38,6 +43,14 @@ pip install -e ".[asr,translate]"
 voicebridge download-models
 voicebridge run
 ```
+
+Optional NLLB translation needs the `nllb` extra (`transformers`, `sentencepiece`, and `torch`):
+
+```bash
+pip install -e ".[asr,translate,nllb]"
+```
+
+Argos will not download language packages until you enable that consent in settings.
 
 ## Permissions
 

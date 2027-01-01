@@ -1,4 +1,6 @@
+import hashlib
 import importlib
+import json
 import os
 from pathlib import Path
 from typing import Any
@@ -8,6 +10,10 @@ import numpy as np
 from voicebridge.logging_setup import get_logger
 
 log = get_logger(__name__)
+
+DEFAULT_MODEL_ID = "en-es-it-pt"
+PINNED_TINYASR_REVISION = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
+REQUIRED_CACHE_IDS = (DEFAULT_MODEL_ID, "silero_vad")
 
 
 class ASRError(RuntimeError):
@@ -26,10 +32,92 @@ def _import_tinyasr() -> Any:
         ) from exc
 
 
+def _tinyasr_assets() -> dict[str, Any]:
+    try:
+        models = importlib.import_module("tinyasr._models")
+        assets = getattr(models, "ASSETS", None)
+        if isinstance(assets, dict):
+            return assets
+    except Exception:
+        pass
+    try:
+        resources = importlib.import_module("importlib.resources")
+        raw = resources.files("tinyasr").joinpath("models.json").read_text(encoding="utf-8")
+        data = json.loads(raw)
+        if isinstance(data, dict):
+            return data
+    except Exception as exc:
+        raise ASRError(f"unable to read tinyasr model pins: {exc}") from exc
+    raise ASRError("unable to read tinyasr model pins")
+
+
+def verify_tinyasr_cache(model_ids: tuple[str, ...] = REQUIRED_CACHE_IDS) -> None:
+    assets = _tinyasr_assets()
+    try:
+        platformdirs = importlib.import_module("platformdirs")
+        cache = Path(platformdirs.user_cache_path("tinyasr"))
+    except Exception as exc:
+        raise ASRError(f"unable to locate tinyasr cache: {exc}") from exc
+    for name in model_ids:
+        asset = assets.get(name)
+        if not isinstance(asset, dict):
+            raise ASRError(f"tinyasr pin missing for {name}")
+        digest = str(asset.get("sha256", ""))
+        size = int(asset.get("size", 0))
+        url = str(asset.get("url", ""))
+        if PINNED_TINYASR_REVISION not in url:
+            raise ASRError(f"tinyasr model {name} is not pinned to {PINNED_TINYASR_REVISION}")
+        path = cache / f"{digest}.gz"
+        if not path.is_file():
+            raise ASRError(f"tinyasr model {name} is missing from cache")
+        data = path.read_bytes()
+        if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+            raise ASRError(f"tinyasr model {name} failed completeness or hash check")
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify_download_dir(target: Path) -> None:
+    if not target.is_dir():
+        raise ASRError(f"model directory missing: {target}")
+    files = [path for path in target.rglob("*") if path.is_file()]
+    if not files:
+        raise ASRError(f"model download incomplete: {target} is empty")
+    expected = os.environ.get("VOICEBRIDGE_ASR_SHA256", "").strip().lower()
+    marker = target / ".voicebridge-complete"
+    if expected:
+        matched = any(_sha256_file(path) == expected for path in files)
+        if not matched:
+            raise ASRError("downloaded model hash does not match VOICEBRIDGE_ASR_SHA256")
+    if marker.exists():
+        recorded = marker.read_text(encoding="utf-8").strip()
+        if recorded and recorded != PINNED_TINYASR_REVISION:
+            revision = os.environ.get("VOICEBRIDGE_ASR_HF_REVISION", "").strip()
+            if recorded != revision:
+                raise ASRError("model completion marker does not match pinned revision")
+
+
+def _write_complete_marker(target: Path, revision: str) -> None:
+    target.mkdir(parents=True, exist_ok=True)
+    (target / ".voicebridge-complete").write_text(revision, encoding="utf-8")
+
+
 class ASREngine:
-    def __init__(self, model_path: Path | None = None, language: str | None = None) -> None:
+    def __init__(
+        self,
+        model_path: Path | None = None,
+        language: str | None = None,
+        model_id: str = DEFAULT_MODEL_ID,
+    ) -> None:
         self.model_path = model_path
         self.language = language
+        self.model_id = model_id
         self._api: Any = None
 
     def _ensure(self) -> None:
@@ -38,6 +126,15 @@ class ASREngine:
         mod = _import_tinyasr()
         if self.model_path is None:
             self.model_path = self._ensure_models()
+        if hasattr(mod, "Model"):
+            model_ref: str | Path
+            if self.model_path is not None and Path(self.model_path).is_file():
+                model_ref = Path(self.model_path)
+            else:
+                model_ref = self.model_id
+            self._api = mod.Model(model_ref)
+            verify_tinyasr_cache((self.model_id, "silero_vad"))
+            return
         kwargs = {}
         if self.model_path is not None:
             kwargs["model_path"] = str(self.model_path)
@@ -47,29 +144,66 @@ class ASREngine:
         from voicebridge.config import models_dir
 
         target = models_dir()
-        if any(target.iterdir()):
+        marker = target / ".voicebridge-complete"
+        if marker.exists():
+            verify_download_dir(target)
             return target
         try:
             download_default_models(target)
         except Exception as exc:
             log.warning("tinyasr_auto_download_failed", error=str(exc))
             return None
-        return target if any(target.iterdir()) else None
+        return target if (target / ".voicebridge-complete").exists() else None
 
     def transcribe(self, pcm: bytes, sample_rate: int) -> str:
+        if not pcm:
+            raise ASRError("refusing to transcribe empty PCM")
         self._ensure()
         if sample_rate != 16000:
             raise ASRError(f"tinyasr expects 16000 Hz PCM, got {sample_rate}")
+        if hasattr(self._api, "stream"):
+            return self._transcribe_stream(pcm)
         result = self._api.transcribe(
             np.frombuffer(pcm, dtype=np.int16),
             language=self.language,
         )
         return getattr(result, "text", str(result))
 
+    def _transcribe_stream(self, pcm: bytes) -> str:
+        words: list[str] = []
+        language = self.language
+        max_chunk = 16000 * 2
+        stream_kwargs = {"language": language} if language else {}
+        with self._api.stream(**stream_kwargs) as stream:
+            offset = 0
+            while offset < len(pcm):
+                chunk = pcm[offset : offset + max_chunk]
+                if len(chunk) % 2:
+                    chunk = chunk[:-1]
+                if not chunk:
+                    break
+                for event in stream.push(chunk):
+                    words.extend(self._event_words(event))
+                offset += max_chunk
+            for event in stream.finish():
+                words.extend(self._event_words(event))
+        return " ".join(part for part in words if part).strip()
+
+    def _event_words(self, event: Any) -> list[str]:
+        payload = getattr(event, "words", None)
+        if not payload:
+            return []
+        texts = []
+        for word in payload:
+            text = getattr(word, "text", None)
+            if text:
+                texts.append(str(text))
+        return texts
+
     def supports_streaming(self) -> bool:
         try:
             mod = _import_tinyasr()
-            return hasattr(mod, "TinyASRStream")
+            return hasattr(mod, "TinyASRStream") or hasattr(mod, "Model")
         except ASRError:
             return False
 
@@ -80,10 +214,19 @@ def download_default_models(target: Path) -> None:
         mod = _import_tinyasr()
     except ASRError:
         mod = None
+    if mod is not None and hasattr(mod, "Model"):
+        mod.Model(DEFAULT_MODEL_ID)
+        verify_tinyasr_cache()
+        _write_complete_marker(target, PINNED_TINYASR_REVISION)
+        log.info("asr_models_downloaded", model=DEFAULT_MODEL_ID, target=str(target))
+        return
     if mod is not None and hasattr(mod, "download_models"):
         mod.download_models(str(target))
+        verify_download_dir(target)
+        _write_complete_marker(target, PINNED_TINYASR_REVISION)
         return
     repo_id = os.environ.get("VOICEBRIDGE_ASR_HF_REPO", "").strip()
+    revision = os.environ.get("VOICEBRIDGE_ASR_HF_REVISION", "").strip()
     if not repo_id:
         raise ASRError(
             "No download_models helper available and no ASR model source "
@@ -93,11 +236,16 @@ def download_default_models(target: Path) -> None:
             "with pip install -e '.[asr]', then retry download-models. "
             f"Models are expected under {target}."
         )
+    if not revision:
+        raise ASRError(
+            "VOICEBRIDGE_ASR_HF_REVISION must pin a Hugging Face revision "
+            "before models are downloaded."
+        )
     try:
         hub = importlib.import_module("huggingface_hub")
     except ImportError as exc:
-        raise ASRError(
-            "huggingface-hub not installed. Run: pip install -e '.[asr]'"
-        ) from exc
-    hub.snapshot_download(repo_id=repo_id, local_dir=str(target))
-    log.info("asr_models_downloaded", repo=repo_id, target=str(target))
+        raise ASRError("huggingface-hub not installed. Run: pip install -e '.[asr]'") from exc
+    hub.snapshot_download(repo_id=repo_id, revision=revision, local_dir=str(target))
+    verify_download_dir(target)
+    _write_complete_marker(target, revision)
+    log.info("asr_models_downloaded", repo=repo_id, revision=revision, target=str(target))

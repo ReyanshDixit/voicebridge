@@ -7,7 +7,8 @@ log = get_logger(__name__)
 
 
 class ArgosProvider(TranslationProvider):
-    def __init__(self) -> None:
+    def __init__(self, allow_download: bool = False) -> None:
+        self.allow_download = allow_download
         self._loaded = False
         self._argos: Any = None
         self._packages: Any = None
@@ -18,6 +19,7 @@ class ArgosProvider(TranslationProvider):
         try:
             import argostranslate.package as ap
             import argostranslate.translate as at
+
             self._argos = at
             self._packages = ap
             self._loaded = True
@@ -34,6 +36,12 @@ class ArgosProvider(TranslationProvider):
         for pkg in installed:
             if pkg.from_code == source and pkg.to_code == target:
                 return
+        if not self.allow_download:
+            raise RuntimeError(
+                "Argos language package is not installed. Enable "
+                "'Allow Argos to download language packages' in settings "
+                f"before downloading {source} -> {target}."
+            )
         index = self._packages.get_available_packages()
         for pkg in index:
             if pkg.from_code == source and pkg.to_code == target:
