@@ -12,5 +12,4 @@ class Context:
 
 class ContextProvider(ABC):
     @abstractmethod
-    def current(self) -> Context:
-        ...
+    def current(self) -> Context: ...
