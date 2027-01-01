@@ -1,7 +1,6 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from voicebridge.audio.device_manager import probe_devices
 from voicebridge.config import load_settings, save_settings
 from voicebridge.languages import (
     ARGOS_LANGUAGES,
@@ -98,6 +97,8 @@ def show_tk_settings(on_ready=None) -> None:
     add_label("Microphone", pady=(10, 2))
     devices = []
     try:
+        from voicebridge.audio.device_manager import probe_devices
+
         devices = probe_devices()
     except Exception:
         devices = []

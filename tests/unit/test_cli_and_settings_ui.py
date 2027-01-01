@@ -54,7 +54,7 @@ def test_show_tk_settings_save_success(monkeypatch) -> None:
         lambda: Settings(source_language_override="hi", audio_device=1),
     )
     monkeypatch.setattr(
-        "voicebridge.ui.settings_window.probe_devices",
+        "voicebridge.audio.device_manager.probe_devices",
         lambda: [{"index": 1, "name": "Mic"}],
     )
     monkeypatch.setattr(
