@@ -1,0 +1,232 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Language:
+    code: str
+    name: str
+    native_name: str
+
+
+WHISPER_LANGUAGES: tuple[Language, ...] = (
+    Language("af", "Afrikaans", "Afrikaans"),
+    Language("am", "Amharic", "አማርኛ"),
+    Language("ar", "Arabic", "العربية"),
+    Language("as", "Assamese", "অসমীয়া"),
+    Language("az", "Azerbaijani", "Azərbaycan"),
+    Language("ba", "Bashkir", "Башҡорт"),
+    Language("be", "Belarusian", "Беларуская"),
+    Language("bg", "Bulgarian", "Български"),
+    Language("bn", "Bengali", "বাংলা"),
+    Language("bo", "Tibetan", "བོད་ཡིག"),
+    Language("br", "Breton", "Brezhoneg"),
+    Language("bs", "Bosnian", "Bosanski"),
+    Language("ca", "Catalan", "Català"),
+    Language("cs", "Czech", "Čeština"),
+    Language("cy", "Welsh", "Cymraeg"),
+    Language("da", "Danish", "Dansk"),
+    Language("de", "German", "Deutsch"),
+    Language("el", "Greek", "Ελληνικά"),
+    Language("en", "English", "English"),
+    Language("es", "Spanish", "Español"),
+    Language("et", "Estonian", "Eesti"),
+    Language("eu", "Basque", "Euskara"),
+    Language("fa", "Persian", "فارسی"),
+    Language("fi", "Finnish", "Suomi"),
+    Language("fo", "Faroese", "Føroyskt"),
+    Language("fr", "French", "Français"),
+    Language("gl", "Galician", "Galego"),
+    Language("gu", "Gujarati", "ગુજરાતી"),
+    Language("ha", "Hausa", "Hausa"),
+    Language("haw", "Hawaiian", "ʻŌlelo Hawaiʻi"),
+    Language("he", "Hebrew", "עברית"),
+    Language("hi", "Hindi", "हिन्दी"),
+    Language("hr", "Croatian", "Hrvatski"),
+    Language("ht", "Haitian Creole", "Kreyòl ayisyen"),
+    Language("hu", "Hungarian", "Magyar"),
+    Language("hy", "Armenian", "Հայերեն"),
+    Language("id", "Indonesian", "Bahasa Indonesia"),
+    Language("is", "Icelandic", "Íslenska"),
+    Language("it", "Italian", "Italiano"),
+    Language("ja", "Japanese", "日本語"),
+    Language("jw", "Javanese", "Basa Jawa"),
+    Language("ka", "Georgian", "ქართული"),
+    Language("kk", "Kazakh", "Қазақ"),
+    Language("km", "Khmer", "ខ្មែរ"),
+    Language("kn", "Kannada", "ಕನ್ನಡ"),
+    Language("ko", "Korean", "한국어"),
+    Language("la", "Latin", "Latina"),
+    Language("lb", "Luxembourgish", "Lëtzebuergesch"),
+    Language("ln", "Lingala", "Lingála"),
+    Language("lo", "Lao", "ລາວ"),
+    Language("lt", "Lithuanian", "Lietuvių"),
+    Language("lv", "Latvian", "Latviešu"),
+    Language("mg", "Malagasy", "Malagasy"),
+    Language("mi", "Maori", "Māori"),
+    Language("mk", "Macedonian", "Македонски"),
+    Language("ml", "Malayalam", "മലയാളം"),
+    Language("mn", "Mongolian", "Монгол"),
+    Language("mr", "Marathi", "मराठी"),
+    Language("ms", "Malay", "Bahasa Melayu"),
+    Language("mt", "Maltese", "Malti"),
+    Language("my", "Myanmar", "မြန်မာ"),
+    Language("ne", "Nepali", "नेपाली"),
+    Language("nl", "Dutch", "Nederlands"),
+    Language("nn", "Norwegian Nynorsk", "Nynorsk"),
+    Language("no", "Norwegian", "Norsk"),
+    Language("oc", "Occitan", "Occitan"),
+    Language("pa", "Punjabi", "ਪੰਜਾਬੀ"),
+    Language("pl", "Polish", "Polski"),
+    Language("ps", "Pashto", "پښتو"),
+    Language("pt", "Portuguese", "Português"),
+    Language("ro", "Romanian", "Română"),
+    Language("ru", "Russian", "Русский"),
+    Language("sa", "Sanskrit", "संस्कृतम्"),
+    Language("sd", "Sindhi", "سنڌي"),
+    Language("si", "Sinhala", "සිංහල"),
+    Language("sk", "Slovak", "Slovenčina"),
+    Language("sl", "Slovenian", "Slovenščina"),
+    Language("sn", "Shona", "ChiShona"),
+    Language("so", "Somali", "Soomaali"),
+    Language("sq", "Albanian", "Shqip"),
+    Language("sr", "Serbian", "Српски"),
+    Language("su", "Sundanese", "Basa Sunda"),
+    Language("sv", "Swedish", "Svenska"),
+    Language("sw", "Swahili", "Kiswahili"),
+    Language("ta", "Tamil", "தமிழ்"),
+    Language("te", "Telugu", "తెలుగు"),
+    Language("tg", "Tajik", "Тоҷикӣ"),
+    Language("th", "Thai", "ไทย"),
+    Language("tk", "Turkmen", "Türkmen"),
+    Language("tl", "Tagalog", "Tagalog"),
+    Language("tr", "Turkish", "Türkçe"),
+    Language("tt", "Tatar", "Татар"),
+    Language("uk", "Ukrainian", "Українська"),
+    Language("ur", "Urdu", "اردو"),
+    Language("uz", "Uzbek", "Oʻzbek"),
+    Language("vi", "Vietnamese", "Tiếng Việt"),
+    Language("yi", "Yiddish", "ייִדיש"),
+    Language("yo", "Yoruba", "Yorùbá"),
+    Language("zh", "Chinese", "中文"),
+)
+
+TINYASR_LANGUAGES: tuple[str, ...] = ("en", "es", "it", "pt")
+TINYLID_LANGUAGES: tuple[str, ...] = ("en", "es", "it", "pt")
+WHISPER_LANGUAGE_CODES: tuple[str, ...] = tuple(item.code for item in WHISPER_LANGUAGES)
+
+ARGOS_LANGUAGES: tuple[Language, ...] = (
+    Language("ar", "Arabic", "العربية"),
+    Language("az", "Azerbaijani", "Azərbaycan"),
+    Language("bg", "Bulgarian", "Български"),
+    Language("bn", "Bengali", "বাংলা"),
+    Language("ca", "Catalan", "Català"),
+    Language("cs", "Czech", "Čeština"),
+    Language("da", "Danish", "Dansk"),
+    Language("de", "German", "Deutsch"),
+    Language("el", "Greek", "Ελληνικά"),
+    Language("en", "English", "English"),
+    Language("eo", "Esperanto", "Esperanto"),
+    Language("es", "Spanish", "Español"),
+    Language("et", "Estonian", "Eesti"),
+    Language("eu", "Basque", "Euskara"),
+    Language("fa", "Persian", "فارسی"),
+    Language("fi", "Finnish", "Suomi"),
+    Language("fr", "French", "Français"),
+    Language("ga", "Irish", "Gaeilge"),
+    Language("gl", "Galician", "Galego"),
+    Language("he", "Hebrew", "עברית"),
+    Language("hi", "Hindi", "हिन्दी"),
+    Language("hu", "Hungarian", "Magyar"),
+    Language("id", "Indonesian", "Bahasa Indonesia"),
+    Language("it", "Italian", "Italiano"),
+    Language("ja", "Japanese", "日本語"),
+    Language("ko", "Korean", "한국어"),
+    Language("ky", "Kyrgyz", "Кыргызча"),
+    Language("lt", "Lithuanian", "Lietuvių"),
+    Language("lv", "Latvian", "Latviešu"),
+    Language("ms", "Malay", "Bahasa Melayu"),
+    Language("nb", "Norwegian Bokmål", "Norsk bokmål"),
+    Language("nl", "Dutch", "Nederlands"),
+    Language("pb", "Portuguese (Brazil)", "Português (Brasil)"),
+    Language("pl", "Polish", "Polski"),
+    Language("pt", "Portuguese", "Português"),
+    Language("ro", "Romanian", "Română"),
+    Language("ru", "Russian", "Русский"),
+    Language("sk", "Slovak", "Slovenčina"),
+    Language("sl", "Slovenian", "Slovenščina"),
+    Language("sq", "Albanian", "Shqip"),
+    Language("sv", "Swedish", "Svenska"),
+    Language("sw", "Swahili", "Kiswahili"),
+    Language("th", "Thai", "ไทย"),
+    Language("tl", "Tagalog", "Tagalog"),
+    Language("tr", "Turkish", "Türkçe"),
+    Language("uk", "Ukrainian", "Українська"),
+    Language("ur", "Urdu", "اردو"),
+    Language("vi", "Vietnamese", "Tiếng Việt"),
+    Language("zh", "Chinese", "中文"),
+    Language("zt", "Chinese (Traditional)", "繁體中文"),
+)
+
+ARGOS_LANGUAGE_CODES: tuple[str, ...] = tuple(item.code for item in ARGOS_LANGUAGES)
+OUTPUT_LANGUAGE_CODES: tuple[str, ...] = ARGOS_LANGUAGE_CODES
+DEFAULT_FAVORITES: tuple[str, ...] = ("en", "hi", "es", "fr", "de")
+
+_LANGUAGE_BY_CODE: dict[str, Language] = {}
+for _item in WHISPER_LANGUAGES + ARGOS_LANGUAGES:
+    _LANGUAGE_BY_CODE.setdefault(_item.code, _item)
+
+
+def language_name(code: str) -> str:
+    item = _LANGUAGE_BY_CODE.get(code)
+    if item is None:
+        return code
+    return item.name
+
+
+def language_label(code: str) -> str:
+    item = _LANGUAGE_BY_CODE.get(code)
+    if item is None:
+        return code
+    if item.native_name and item.native_name != item.name:
+        return f"{item.name} ({item.native_name})"
+    return item.name
+
+
+def is_known_output_language(code: str) -> bool:
+    return code in ARGOS_LANGUAGE_CODES
+
+
+def is_known_source_language(code: str) -> bool:
+    return code in WHISPER_LANGUAGE_CODES or code in ARGOS_LANGUAGE_CODES
+
+
+def normalize_favorites(codes: list[str] | tuple[str, ...]) -> list[str]:
+    seen: list[str] = []
+    for code in codes:
+        value = str(code).strip().lower()
+        if not value or value in seen:
+            continue
+        if value not in ARGOS_LANGUAGE_CODES:
+            continue
+        seen.append(value)
+    if not seen:
+        return list(DEFAULT_FAVORITES)
+    return seen
+
+
+def asr_languages(backend: str) -> tuple[str, ...]:
+    if backend == "tinyasr":
+        return TINYASR_LANGUAGES
+    if backend == "whisper":
+        return WHISPER_LANGUAGE_CODES
+    return WHISPER_LANGUAGE_CODES
+
+
+def lid_languages(backend: str) -> tuple[str, ...]:
+    if backend == "tinyasr":
+        return TINYLID_LANGUAGES
+    if backend == "whisper":
+        return WHISPER_LANGUAGE_CODES
+    return WHISPER_LANGUAGE_CODES

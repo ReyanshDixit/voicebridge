@@ -1,5 +1,6 @@
 import asyncio
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from voicebridge.audio.capture import AudioCapture
@@ -9,6 +10,8 @@ from voicebridge.context.base import ContextProvider
 from voicebridge.core.events import Event, EventType
 from voicebridge.core.pipeline import Pipeline, PipelineResult
 from voicebridge.core.state_machine import State, StateMachine
+from voicebridge.focus.base import FocusDetector, FocusTarget
+from voicebridge.focus.gating import should_inject, should_listen
 from voicebridge.injection.base import TextInjector
 from voicebridge.logging_setup import get_logger
 from voicebridge.ui.live_preview import LivePreview
@@ -23,6 +26,7 @@ class OrchestratorConfig:
     preview_enabled: bool = True
     auto_inject: bool = False
     live_preview: bool = True
+    require_focus: bool = False
 
 
 class Orchestrator:
@@ -34,6 +38,9 @@ class Orchestrator:
         injector: TextInjector,
         context: ContextProvider,
         config: OrchestratorConfig | None = None,
+        focus_detector: FocusDetector | None = None,
+        on_partial: Callable[[str], None] | None = None,
+        on_state: Callable[[State], None] | None = None,
     ) -> None:
         self.capture = capture
         self.vad = vad
@@ -41,6 +48,9 @@ class Orchestrator:
         self.injector = injector
         self.context = context
         self.config = config or OrchestratorConfig()
+        self.focus_detector = focus_detector
+        self.on_partial = on_partial
+        self.on_state = on_state
         self.state = StateMachine()
         self._running = False
         self._busy = False
@@ -48,10 +58,20 @@ class Orchestrator:
         self._cancel = threading.Event()
         self._session_task: asyncio.Task[None] | None = None
         self._injected: list[str] = []
+        self._session_target: FocusTarget | None = None
+        self.state.on_change(self._notify_state)
 
     @property
     def busy(self) -> bool:
         return self._busy
+
+    def _notify_state(self, previous: State, target: State) -> None:
+        if self.on_state is None:
+            return
+        try:
+            self.on_state(target)
+        except Exception as exc:
+            log.warning("state_callback_failed", error=str(exc))
 
     async def start(self) -> None:
         self._running = True
@@ -77,6 +97,8 @@ class Orchestrator:
         self._busy = False
         self.state.reset()
         self._running = True
+        if self.on_state is not None:
+            self.on_state(State.IDLE)
 
     async def submit(self, event: Event) -> None:
         if event.type is EventType.CANCEL:
@@ -105,6 +127,8 @@ class Orchestrator:
             return
         if target is State.IDLE:
             self.state.reset()
+            if self.on_state is not None:
+                self.on_state(State.IDLE)
             return
         if self.state.can_transition(State.ERROR):
             self.state.transition(State.ERROR)
@@ -157,10 +181,47 @@ class Orchestrator:
                 log.warning("capture_stop_failed", error=str(exc))
             self._busy = False
             self._session_task = None
+            self._session_target = None
+            if self.on_partial is not None:
+                self.on_partial("")
+
+    def _current_focus(self) -> FocusTarget | None:
+        if self.focus_detector is None:
+            return None
+        try:
+            return self.focus_detector.snapshot()
+        except Exception as exc:
+            log.warning("focus_snapshot_failed", error=str(exc))
+            return FocusTarget()
+
+    def _focus_still_valid(self) -> bool:
+        if self.focus_detector is None or not self.config.require_focus:
+            return True
+        current = self._current_focus()
+        if current is None:
+            return False
+        settings = load_settings()
+        if current.secure:
+            return False
+        if not should_listen(True, current) and settings.enabled:
+            return False
+        return not (
+            self._session_target is not None and not self._session_target.same_target(current)
+        )
 
     async def _handle_trigger(self) -> None:
         settings = load_settings()
         self.vad.silence_seconds = float(getattr(settings, "silence_seconds", 0.65))
+        focus = self._current_focus()
+        if self.config.require_focus:
+            if focus is None or focus.secure or not should_listen(True, focus):
+                log.info("trigger_skipped_unfocused")
+                self._transition(State.IDLE)
+                return
+            self._session_target = focus
+            arm = getattr(self.injector, "arm", None)
+            if callable(arm):
+                arm(focus)
         self._transition(State.LISTENING)
         asr = getattr(self.pipeline, "asr", None)
         live = None
@@ -172,12 +233,9 @@ class Orchestrator:
             except Exception as exc:
                 log.warning("asr_live_start_failed", error=str(exc))
         live_preview_enabled = getattr(self.config, "live_preview", True)
-        if (
-            live_preview_enabled
-            and self.config.preview_enabled
-            and not self.config.auto_inject
-            and getattr(settings, "preview_enabled", True)
-        ):
+        preview_enabled = getattr(settings, "preview_enabled", self.config.preview_enabled)
+        auto_inject = getattr(settings, "auto_inject", self.config.auto_inject)
+        if live_preview_enabled and preview_enabled and not auto_inject:
             live = LivePreview(language=settings.target_language or "en")
             live.start()
         self.capture.start()
@@ -198,7 +256,7 @@ class Orchestrator:
             except Exception as exc:
                 log.warning("asr_live_finish_failed", error=str(exc))
                 streamed_text = None
-        if self._cancel.is_set():
+        if self._cancel.is_set() or not self._focus_still_valid():
             self._transition(State.IDLE)
             return
         if not pcm:
@@ -218,7 +276,7 @@ class Orchestrator:
                 detected_language=detected_language,
             ),
         )
-        if self._cancel.is_set():
+        if self._cancel.is_set() or not self._focus_still_valid():
             self._transition(State.IDLE)
             return
         if result.translation_applied:
@@ -229,7 +287,12 @@ class Orchestrator:
                 language=result.source_language,
             )
         final_text = await self._resolve_preview(result, settings)
-        if final_text is None or self._cancel.is_set():
+        if final_text is None or self._cancel.is_set() or not self._focus_still_valid():
+            self._transition(State.IDLE)
+            return
+        current = self._current_focus()
+        if current is not None and not should_inject(current, self._session_target):
+            log.info("injection_skipped_target_changed")
             self._transition(State.IDLE)
             return
         self._transition(State.INJECTING)
@@ -248,7 +311,8 @@ class Orchestrator:
         max_duration_frames = int(30 * self.capture.sample_rate / self.capture.block_size)
         frames_seen = 0
         while frames_seen < max_duration_frames:
-            if self._cancel.is_set():
+            if self._cancel.is_set() or not self._focus_still_valid():
+                self.request_cancel()
                 break
             frame = await loop.run_in_executor(None, self.capture.read_frame)
             if self._cancel.is_set():
@@ -271,8 +335,11 @@ class Orchestrator:
                     break
             if speech_started and asr is not None and callable(getattr(asr, "push_live", None)):
                 partial = await loop.run_in_executor(None, asr.push_live, frame)
-                if live is not None and partial:
-                    live.update(partial)
+                if partial:
+                    if live is not None:
+                        live.update(partial)
+                    if self.on_partial is not None:
+                        self.on_partial(partial)
         if not speech_started:
             return b""
         return b"".join(chunks)
@@ -284,7 +351,12 @@ class Orchestrator:
             return result.translated_text
         self._transition(State.PREVIEW)
         loop = asyncio.get_event_loop()
-        decision = await loop.run_in_executor(None, confirm_preview, result)
+        from voicebridge.ui.dispatch import call_on_ui
+
+        decision = await loop.run_in_executor(
+            None,
+            lambda: call_on_ui(lambda: confirm_preview(result)),
+        )
         if decision is None:
             return None
         return decision

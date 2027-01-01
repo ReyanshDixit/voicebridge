@@ -5,11 +5,16 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     timeout-minutes: 25
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         os: [macos-15-intel, macos-15, windows-latest]
         python: ["3.10", "3.11", "3.12"]
@@ -28,11 +33,12 @@ jobs:
       - name: Type
         run: mypy src
       - name: Test
-        run: pytest --cov=voicebridge --cov-report=term-missing --cov-fail-under=50
+        run: pytest --cov=voicebridge --cov-report=term-missing --cov-fail-under=75
   eval:
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
@@ -44,6 +50,39 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev,asr]"
+          pip install -e ".[dev,asr,whisper]"
       - name: ASR eval
         run: pytest -m eval
+  macos-ui:
+    timeout-minutes: 15
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,macos]"
+      - name: Construct AppKit UI
+        run: |
+          python - <<'PY'
+          from voicebridge.ui.macos_ui import construct_ui
+          ui = construct_ui()
+          assert ui["application"] is not None
+          assert ui["panel"] is not None
+          assert ui["menu"] is not None
+          assert ui["settings"] is not None
+          assert ui["permissions"] is not None
+          print("appkit-ui-ok")
+          PY
+  shellcheck:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install shellcheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: Shellcheck installer
+        run: shellcheck scripts/install_macos.sh

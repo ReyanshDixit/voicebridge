@@ -1,7 +1,7 @@
 # Setup on Windows
 
 ```powershell
-pip install -e ".[asr,translate]"
+pip install -e ".[asr,whisper,translate,windows]"
 voicebridge download-models
 voicebridge run
 ```

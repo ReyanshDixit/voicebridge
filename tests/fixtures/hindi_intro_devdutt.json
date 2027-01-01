@@ -1,0 +1,17 @@
+{
+  "file": "hindi_intro_devdutt.wav",
+  "sha256": "e7ddb9018c17123a440d9de9eddb8d602f4dbea76edd2047523af81f8b5d4e24",
+  "sample_rate": 16000,
+  "channels": 1,
+  "sample_width_bytes": 2,
+  "duration_seconds": 7.6,
+  "language": "hi",
+  "reference": "नमस्कार मेरा नाम देवदत्त पटनायक है मैं मुंबई में रहता हूँ और वेद पुराण आख्यानों पर लिखता हूँ",
+  "source": "https://commons.wikimedia.org/wiki/File:Devdutt_Pattanaik_Voice_Intro_(Hi).mp3",
+  "source_title": "Devdutt Pattanaik Voice Intro (Hi)",
+  "speaker": "Devdutt Pattanaik, recorded by Prateek Pattanaik",
+  "license": "CC-BY-SA-3.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+  "modifications": "Converted from MP3 to 16 kHz mono PCM WAV.",
+  "max_wer": 0.55
+}

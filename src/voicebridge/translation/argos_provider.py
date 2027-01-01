@@ -79,10 +79,31 @@ class ArgosProvider(TranslationProvider):
             return source
         return translated.strip()
 
-    def _ensure_package(self, source: str, target: str) -> None:
+    def _installed_pair(self, source: str, target: str) -> bool:
         installed = self._packages.get_installed_packages()
-        for pkg in installed:
+        return any(pkg.from_code == source and pkg.to_code == target for pkg in installed)
+
+    def _install_pair(self, source: str, target: str) -> bool:
+        if self._installed_pair(source, target):
+            return True
+        if not self.allow_download:
+            return False
+        index = self._packages.get_available_packages()
+        for pkg in index:
             if pkg.from_code == source and pkg.to_code == target:
+                path = pkg.download()
+                self._packages.install_from_path(path)
+                log.info("argos_package_installed", source=source, target=target)
+                return True
+        return False
+
+    def _ensure_package(self, source: str, target: str) -> None:
+        if self._install_pair(source, target) or self._installed_pair(source, target):
+            return
+        if source != "en" and target != "en":
+            left = self._install_pair(source, "en") or self._installed_pair(source, "en")
+            right = self._install_pair("en", target) or self._installed_pair("en", target)
+            if left and right:
                 return
         if not self.allow_download:
             raise RuntimeError(
@@ -90,11 +111,4 @@ class ArgosProvider(TranslationProvider):
                 "'Allow Argos to download language packages' in settings "
                 f"before downloading {source} -> {target}."
             )
-        index = self._packages.get_available_packages()
-        for pkg in index:
-            if pkg.from_code == source and pkg.to_code == target:
-                path = pkg.download()
-                self._packages.install_from_path(path)
-                log.info("argos_package_installed", source=source, target=target)
-                return
         raise RuntimeError(f"argos package unavailable for {source} -> {target}")

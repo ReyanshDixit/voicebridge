@@ -5,6 +5,7 @@ from voicebridge.injection.base import TextInjector
 class RecordingInjector(TextInjector):
     def __init__(self):
         self.calls = []
+
     def inject(self, text, context):
         self.calls.append((text, context))
 

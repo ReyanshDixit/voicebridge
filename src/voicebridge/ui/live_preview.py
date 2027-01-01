@@ -1,4 +1,3 @@
-import contextlib
 import threading
 from collections.abc import Callable
 from typing import Any
@@ -15,31 +14,15 @@ class LivePreview:
         self._label: Any = None
 
     def start(self) -> None:
-        if self._thread is not None:
-            return
-        self._thread = threading.Thread(target=self._run, daemon=True)
-        self._thread.start()
-        self._ready.wait(timeout=1.5)
+        self._ready.set()
 
     def update(self, text: str) -> None:
         self._text = text
-        root = self._root
-        label = self._label
-        if root is None or label is None:
-            return
-        try:
-            root.after(0, lambda: label.configure(text=self._text or "Listening..."))
-        except Exception:
-            return
 
     def close(self) -> None:
         self._closed.set()
-        root = self._root
-        if root is not None:
-            with contextlib.suppress(Exception):
-                root.after(0, root.destroy)
         thread = self._thread
-        if thread is not None:
+        if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=1.0)
         self._thread = None
         self._root = None
@@ -78,6 +61,7 @@ class LivePreview:
             if self._closed.is_set():
                 root.destroy()
                 return
+            label.configure(text=self._text or "Listening...")
             root.after(80, poll)
 
         root.after(80, poll)

@@ -28,11 +28,24 @@ def settings() -> None:
 
 @app.command()
 def download_models() -> None:
-    from voicebridge.asr.tinyasr_engine import download_default_models
+    from voicebridge.asr.tinyasr_engine import ASRError, download_default_models
+    from voicebridge.asr.whisper_engine import (
+        WhisperError,
+        download_whisper_model,
+        whisper_available,
+    )
 
     target = models_dir()
     console.print(f"Downloading models to {target}")
-    download_default_models(target)
+    try:
+        download_default_models(target)
+    except ASRError as exc:
+        console.print(str(exc))
+    if whisper_available():
+        try:
+            download_whisper_model()
+        except WhisperError as exc:
+            console.print(str(exc))
     console.print("Done.")
 
 
@@ -40,10 +53,14 @@ def download_models() -> None:
 def status() -> None:
     s = load_settings()
     console.print(f"voicebridge {__version__}")
+    console.print(f"enabled={s.enabled}")
     console.print(f"target_language={s.target_language}")
+    console.print(f"source_language={s.source_language_override or 'auto'}")
+    console.print(f"favorite_languages={','.join(s.favorite_languages)}")
     console.print(f"hotkey={s.hotkey}")
     console.print(f"translation_provider={s.translation_provider}")
     console.print(f"auto_inject={s.auto_inject}")
+    console.print(f"asr_backend={s.asr_backend}")
 
 
 @app.command()

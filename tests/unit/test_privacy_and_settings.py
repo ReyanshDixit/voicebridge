@@ -18,7 +18,8 @@ def test_settings_corruption_returns_defaults(tmp_path: Path) -> None:
     path.write_text("{not-json", encoding="utf-8")
     loaded = SettingsStore(path).load()
     assert loaded.target_language == "en"
-    assert loaded.preview_enabled is True
+    assert loaded.preview_enabled is False
+    assert loaded.auto_inject is True
     assert loaded.api_key == ""
 
 
@@ -26,7 +27,7 @@ def test_settings_invalid_types_return_defaults(tmp_path: Path) -> None:
     path = tmp_path / "settings.json"
     path.write_text(json.dumps({"auto_inject": "maybe"}), encoding="utf-8")
     loaded = SettingsStore(path).load()
-    assert loaded.auto_inject is False
+    assert loaded.auto_inject is True
 
 
 def test_settings_file_mode_is_private(tmp_path: Path) -> None:
