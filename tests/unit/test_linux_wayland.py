@@ -28,14 +28,14 @@ def test_linux_injector_degrades_on_wayland(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_linux_startup_path_survives_pure_wayland(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("voicebridge.platform.detector.sys.platform", "linux")
+    from voicebridge.app import _build_injector
     from voicebridge.platform.detector import Platform
 
     monkeypatch.setattr("voicebridge.app.detect_platform", lambda: Platform.LINUX)
+    monkeypatch.setattr("voicebridge.platform.detector.sys.platform", "linux")
     monkeypatch.delenv("DISPLAY", raising=False)
     monkeypatch.setenv("XDG_SESSION_TYPE", "wayland")
     monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
-    from voicebridge.app import _build_injector
 
     injector = _build_injector()
     assert isinstance(injector, LinuxInjector)

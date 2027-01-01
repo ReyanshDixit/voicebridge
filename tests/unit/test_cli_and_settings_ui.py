@@ -56,14 +56,18 @@ class FakeRoot:
 
 
 def _patch_tk(monkeypatch) -> None:
-    monkeypatch.setattr("voicebridge.ui.settings_window.tk.Tk", lambda: FakeRoot())
-    monkeypatch.setattr("voicebridge.ui.settings_window.tk.Frame", FakeWidget)
-    monkeypatch.setattr("voicebridge.ui.settings_window.tk.Label", FakeWidget)
-    monkeypatch.setattr("voicebridge.ui.settings_window.tk.Entry", FakeWidget)
-    monkeypatch.setattr("voicebridge.ui.settings_window.tk.Checkbutton", FakeWidget)
-    monkeypatch.setattr("voicebridge.ui.settings_window.tk.StringVar", FakeVar)
-    monkeypatch.setattr("voicebridge.ui.settings_window.tk.BooleanVar", FakeVar)
-    monkeypatch.setattr("voicebridge.ui.settings_window.ttk.Combobox", FakeWidget)
+    import tkinter as tk
+    from tkinter import messagebox, ttk
+
+    monkeypatch.setattr(tk, "Tk", lambda: FakeRoot())
+    monkeypatch.setattr(tk, "Frame", FakeWidget)
+    monkeypatch.setattr(tk, "Label", FakeWidget)
+    monkeypatch.setattr(tk, "Entry", FakeWidget)
+    monkeypatch.setattr(tk, "Checkbutton", FakeWidget)
+    monkeypatch.setattr(tk, "StringVar", FakeVar)
+    monkeypatch.setattr(tk, "BooleanVar", FakeVar)
+    monkeypatch.setattr(ttk, "Combobox", FakeWidget)
+    monkeypatch.setattr(messagebox, "showinfo", lambda *_args, **_kwargs: None)
     monkeypatch.setattr("voicebridge.ui.settings_window.RoundedButton", FakeWidget)
 
 
@@ -124,10 +128,6 @@ def test_show_tk_settings_save_success(monkeypatch) -> None:
         lambda settings: stored.__setitem__("settings", settings),
     )
     monkeypatch.setattr("voicebridge.ui.settings_window.set_launch_at_login", lambda _enabled: None)
-    monkeypatch.setattr(
-        "voicebridge.ui.settings_window.messagebox.showinfo",
-        lambda *_args, **_kwargs: None,
-    )
 
     def on_ready(root, save) -> None:
         save()
@@ -140,8 +140,11 @@ def test_show_tk_settings_save_success(monkeypatch) -> None:
 def test_show_tk_settings_save_error(monkeypatch) -> None:
     errors: list[str] = []
     _patch_tk(monkeypatch)
+    from tkinter import messagebox
+
     monkeypatch.setattr(
-        "voicebridge.ui.settings_window.messagebox.showerror",
+        messagebox,
+        "showerror",
         lambda _title, message: errors.append(str(message)),
     )
 
