@@ -24,8 +24,12 @@ _APPKIT: Any = None
 _FOUNDATION: Any = None
 _CLASSES: dict[str, Any] = {}
 _RETAINED: list[Any] = []
+_TIMERS: list[Any] = []
+_STATUS_ITEMS: list[Any] = []
+_WINDOWS: list[Any] = []
 _LOOP_RUNNING = False
 _HALT_TARGET: Any = None
+_SHUTTING_DOWN = False
 
 
 def _retain(obj: Any) -> Any:
@@ -135,7 +139,7 @@ def _make_panel(x: float, y: float, width: float, height: float) -> Any:
         layer.setCornerRadius_(CORNER_RADIUS)
         layer.setMasksToBounds_(True)
     panel.setContentView_(effect)
-    return panel
+    return track_window(panel)
 
 
 def _ensure_classes() -> dict[str, Any]:
@@ -199,6 +203,9 @@ def _ensure_classes() -> dict[str, Any]:
         def halt_(self, _sender):
             halt_appkit_loop()
 
+        def wake_(self, _timer):
+            return
+
     _CLASSES["DotView"] = DotView
     _CLASSES["ActionTarget"] = ActionTarget
     return _CLASSES
@@ -208,13 +215,92 @@ def loop_is_running() -> bool:
     return _LOOP_RUNNING
 
 
+def track_timer(timer: Any) -> Any:
+    if timer is not None:
+        _TIMERS.append(timer)
+    return timer
+
+
+def track_window(window: Any) -> Any:
+    if window is not None:
+        _WINDOWS.append(window)
+    return window
+
+
+def shutdown_appkit() -> None:
+    global _SHUTTING_DOWN, _LOOP_RUNNING
+    if _SHUTTING_DOWN or not appkit_available():
+        return
+    _appkit, foundation = _load_appkit()
+    if not foundation.NSThread.isMainThread():
+        request_appkit_halt()
+        return
+    _SHUTTING_DOWN = True
+    for timer in list(_TIMERS):
+        try:
+            timer.invalidate()
+        except Exception:
+            continue
+    _TIMERS.clear()
+    appkit, _foundation = _load_appkit()
+    app = appkit.NSApplication.sharedApplication()
+    for window in list(app.windows() or []):
+        try:
+            window.orderOut_(None)
+        except Exception:
+            continue
+    status_bar = appkit.NSStatusBar.systemStatusBar()
+    for item in list(_STATUS_ITEMS):
+        try:
+            status_bar.removeStatusItem_(item)
+        except Exception:
+            continue
+    _STATUS_ITEMS.clear()
+    _SHUTTING_DOWN = False
+
+
+def finalize_appkit() -> None:
+    if not appkit_available():
+        return
+    _appkit, foundation = _load_appkit()
+    if not foundation.NSThread.isMainThread():
+        return
+    app = _appkit.NSApplication.sharedApplication()
+    for window in list(app.windows() or []):
+        try:
+            content = window.contentView()
+            if content is None:
+                continue
+            for view in list(content.subviews() or []):
+                if hasattr(view, "setTarget_"):
+                    view.setTarget_(None)
+        except Exception:
+            continue
+    _TIMERS.clear()
+    _WINDOWS.clear()
+    _STATUS_ITEMS.clear()
+
+
 def halt_appkit_loop() -> None:
-    global _LOOP_RUNNING
+    global _LOOP_RUNNING, _HALT_TARGET
     appkit, foundation = _load_appkit()
     app = appkit.NSApplication.sharedApplication()
     _LOOP_RUNNING = False
     app.stop_(None)
-    foundation.NSRunLoop.currentRunLoop().stop()
+    # NSApplication.run() returns only after the next event is processed.
+    event = appkit.NSEvent.otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2_(  # noqa: E501
+        appkit.NSEventTypeApplicationDefined,
+        (0.0, 0.0),
+        0,
+        0.0,
+        0,
+        None,
+        0,
+        0,
+        0,
+    )
+    if event is not None:
+        app.postEvent_atStart_(event, True)
 
 
 def request_appkit_halt() -> None:
@@ -298,9 +384,7 @@ class MacOSAvatar:
         content = panel.contentView()
         dot_view = classes["DotView"].alloc().initWithOwner_(self)
         content.addSubview_(dot_view)
-        field = appkit.NSTextField.alloc().initWithFrame_(
-            foundation.NSMakeRect(88, 16, 72, 60)
-        )
+        field = appkit.NSTextField.alloc().initWithFrame_(foundation.NSMakeRect(88, 16, 72, 60))
         field.setBezeled_(False)
         field.setDrawsBackground_(False)
         field.setEditable_(False)
@@ -338,7 +422,7 @@ class MacOSAvatar:
             None,
             True,
         )
-        self._timer = timer
+        self._timer = track_timer(timer)
         set_ui_loop_active(True)
         global _LOOP_RUNNING
         _LOOP_RUNNING = True
@@ -350,6 +434,8 @@ class MacOSAvatar:
             if timer is not None:
                 timer.invalidate()
             self._timer = None
+            shutdown_appkit()
+            finalize_appkit()
 
     def stop(self) -> None:
         def _cleanup() -> None:
@@ -367,8 +453,9 @@ class MacOSAvatar:
             return
         _appkit, foundation = _load_appkit()
         if foundation.NSThread.isMainThread():
+            running = _LOOP_RUNNING
             _cleanup()
-            if _LOOP_RUNNING:
+            if running:
                 halt_appkit_loop()
             return
         call_on_main(_cleanup)
@@ -556,9 +643,7 @@ class MacOSAvatar:
         callback: Callable[[], None],
     ) -> None:
         appkit, foundation = _load_appkit()
-        button = appkit.NSButton.alloc().initWithFrame_(
-            foundation.NSMakeRect(x, y, width, height)
-        )
+        button = appkit.NSButton.alloc().initWithFrame_(foundation.NSMakeRect(x, y, width, height))
         _style_button(button, title)
         target = classes["ActionTarget"].alloc().initWithCallback_(callback)
         self._targets.append(target)
@@ -637,6 +722,7 @@ class MacOSAvatar:
         menu.addItem_(quit_item)
         item.setMenu_(menu)
         self._status_item = _retain(item)
+        _STATUS_ITEMS.append(item)
         self._status_toggle_item = toggle
 
     def _remove_status_item(self) -> None:
@@ -646,6 +732,8 @@ class MacOSAvatar:
             return
         appkit, _foundation = _load_appkit()
         appkit.NSStatusBar.systemStatusBar().removeStatusItem_(item)
+        if item in _STATUS_ITEMS:
+            _STATUS_ITEMS.remove(item)
 
     def _sync_status_item(self) -> None:
         toggle = getattr(self, "_status_toggle_item", None)
@@ -693,7 +781,7 @@ def _glass_window(x: float, y: float, width: float, height: float, title: str) -
         layer.setCornerRadius_(CORNER_RADIUS)
         layer.setMasksToBounds_(True)
     window.setContentView_(effect)
-    return window, effect
+    return track_window(window), effect
 
 
 def build_settings_window() -> Any:
@@ -763,9 +851,7 @@ def build_settings_window() -> Any:
 
     add_label("Speech model", 228)
     model_items = ["tinyasr  TinyASR", "whisper  Whisper"]
-    selected_model = (
-        "whisper  Whisper" if settings.asr_backend == "whisper" else "tinyasr  TinyASR"
-    )
+    selected_model = "whisper  Whisper" if settings.asr_backend == "whisper" else "tinyasr  TinyASR"
     model_popup = _popup(model_items, selected_model, foundation.NSMakeRect(24, 196, 472, 28))
     content.addSubview_(model_popup)
 
@@ -830,6 +916,7 @@ def build_permission_window() -> Any:
         False,
     )
     window.setTitle_("VoiceBridge Permissions")
+    track_window(window)
     content = appkit.NSView.alloc().initWithFrame_(foundation.NSMakeRect(0, 0, 520, 360))
     window.setContentView_(content)
     intro = appkit.NSTextField.alloc().initWithFrame_(foundation.NSMakeRect(24, 308, 472, 36))
@@ -848,15 +935,20 @@ def build_permission_window() -> Any:
         label.setDrawsBackground_(False)
         label.setEditable_(False)
         label.setFont_(_business_font())
-        state = "Granted" if status.granted else "Needed"
+        if status.state == "unknown":
+            state = "Unknown"
+        elif status.granted:
+            state = "Granted"
+        else:
+            state = "Needed"
         label.setStringValue_(f"{status.name}: {state}")
         content.addSubview_(label)
         button = appkit.NSButton.alloc().initWithFrame_(foundation.NSMakeRect(320, y - 6, 176, 36))
         _style_button(button, "Open Settings")
         target = _retain(
-            classes["ActionTarget"].alloc().initWithCallback_(
-                lambda name=status.name: open_permission_pane(name)
-            )
+            classes["ActionTarget"]
+            .alloc()
+            .initWithCallback_(lambda name=status.name: open_permission_pane(name))
         )
         targets.append(target)
         button.setTarget_(target)
@@ -937,12 +1029,12 @@ def confirm_macos_preview(result: Any) -> str | None:
     def accept() -> None:
         outcome["value"] = str(target.stringValue() or "").strip()
         finished["value"] = True
-        window.close()
+        window.orderOut_(None)
 
     def cancel() -> None:
         outcome["value"] = None
         finished["value"] = True
-        window.close()
+        window.orderOut_(None)
 
     insert = appkit.NSButton.alloc().initWithFrame_(foundation.NSMakeRect(336, 24, 160, 40))
     _style_button(insert, "Insert")

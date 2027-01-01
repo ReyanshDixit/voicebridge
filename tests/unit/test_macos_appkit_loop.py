@@ -26,14 +26,7 @@ def _spawn_if_needed(test_name: str) -> bool:
         capture_output=True,
         text=True,
     )
-    output = completed.stdout + completed.stderr
-    crashed_after_pass = (
-        completed.returncode in {-11, 139}
-        and "[100%]" in output
-        and "FAILED" not in output
-        and "ERROR" not in output
-    )
-    assert completed.returncode == 0 or crashed_after_pass, output
+    assert completed.returncode == 0, completed.stdout + completed.stderr
     return True
 
 
@@ -76,14 +69,18 @@ def _drive_avatar(avatar, steps, timeout: float = 8.0) -> None:
 
     driver_cls = type(f"VBLoopDriver{uuid.uuid4().hex}", (foundation.NSObject,), {"tick_": tick_})
     driver = driver_cls.alloc().init()
-    foundation.NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
+    timer = foundation.NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
         0.08,
         driver,
         "tick:",
         None,
         True,
     )
-    avatar.run_forever(lambda: False)
+    macos_ui.track_timer(timer)
+    try:
+        avatar.run_forever(lambda: False)
+    finally:
+        timer.invalidate()
     if state["error"] is not None:
         raise state["error"]
 
@@ -349,11 +346,15 @@ def test_live_partial_panel_and_preview_confirm() -> None:
                         view.performClick_(None)
                         return
 
-            clicker = type(
-                f"VBPreviewClick{uuid.uuid4().hex}",
-                (foundation.NSObject,),
-                {"click_": click_},
-            ).alloc().init()
+            clicker = (
+                type(
+                    f"VBPreviewClick{uuid.uuid4().hex}",
+                    (foundation.NSObject,),
+                    {"click_": click_},
+                )
+                .alloc()
+                .init()
+            )
             timer = foundation.NSTimer.timerWithTimeInterval_target_selector_userInfo_repeats_(
                 0.15,
                 clicker,
@@ -361,6 +362,7 @@ def test_live_partial_panel_and_preview_confirm() -> None:
                 None,
                 True,
             )
+            macos_ui.track_timer(timer)
             loop = foundation.NSRunLoop.currentRunLoop()
             loop.addTimer_forMode_(timer, foundation.NSDefaultRunLoopMode)
             loop.addTimer_forMode_(timer, "kCFRunLoopCommonModes")

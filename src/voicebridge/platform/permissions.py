@@ -9,17 +9,32 @@ AV_AUTH_AUTHORIZED = 3
 IOHID_REQUEST_LISTEN = 1
 IOHID_ACCESS_GRANTED = 0
 
+MICROPHONE_UNKNOWN_INSTRUCTIONS = (
+    "VoiceBridge could not read Microphone authorization because AVFoundation "
+    "failed to load. Open System Settings > Privacy & Security > Microphone, "
+    "enable VoiceBridge or the terminal running it, then restart the app."
+)
+
 
 @dataclass(frozen=True)
 class PermissionStatus:
     name: str
     granted: bool
     instructions: str
+    state: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.state:
+            object.__setattr__(self, "state", "granted" if self.granted else "needed")
 
 
 def ensure_microphone() -> bool:
     if sys.platform == "darwin":
         return _macos_microphone_authorized()
+    return _probe_microphone_device()
+
+
+def _probe_microphone_device() -> bool:
     try:
         import sounddevice as sd
 
@@ -31,14 +46,27 @@ def ensure_microphone() -> bool:
 
 
 def _macos_microphone_authorized() -> bool:
+    state, _available = _macos_microphone_state()
+    return state == "granted"
+
+
+def _macos_microphone_state() -> tuple[str, bool]:
     try:
         from AVFoundation import AVCaptureDevice, AVMediaTypeAudio
 
         status = int(AVCaptureDevice.authorizationStatusForMediaType_(AVMediaTypeAudio))
-        return status == AV_AUTH_AUTHORIZED
+        if status == AV_AUTH_AUTHORIZED:
+            return "granted", True
+        return "needed", True
     except Exception as exc:
         log.warning("microphone_authorization_unavailable", error=str(exc))
-        return False
+        probed = _probe_microphone_device()
+        log.warning(
+            "microphone_authorization_unknown",
+            sounddevice_probe=probed,
+            hint=MICROPHONE_UNKNOWN_INSTRUCTIONS,
+        )
+        return "unknown", False
 
 
 def ensure_accessibility() -> bool:
@@ -84,12 +112,23 @@ def ensure_input_monitoring() -> bool:
 
 
 def macos_permission_report() -> list[PermissionStatus]:
+    mic_state, _available = (
+        _macos_microphone_state() if sys.platform == "darwin" else ("granted", True)
+    )
+    if sys.platform != "darwin":
+        mic_granted = ensure_microphone()
+        mic_state = "granted" if mic_granted else "needed"
     microphone = PermissionStatus(
         name="Microphone",
-        granted=ensure_microphone(),
+        granted=mic_state == "granted",
+        state=mic_state,
         instructions=(
-            "Open System Settings > Privacy & Security > Microphone and enable "
-            "VoiceBridge or the terminal running it."
+            MICROPHONE_UNKNOWN_INSTRUCTIONS
+            if mic_state == "unknown"
+            else (
+                "Open System Settings > Privacy & Security > Microphone and enable "
+                "VoiceBridge or the terminal running it."
+            )
         ),
     )
     accessibility = PermissionStatus(
@@ -117,5 +156,6 @@ def missing_permission_message(statuses: list[PermissionStatus]) -> str:
         return ""
     lines = ["VoiceBridge needs these macOS permissions:"]
     for status in missing:
-        lines.append(f"- {status.name}: {status.instructions}")
+        label = status.state if status.state else ("granted" if status.granted else "needed")
+        lines.append(f"- {status.name} ({label}): {status.instructions}")
     return "\n".join(lines)

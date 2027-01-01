@@ -33,14 +33,23 @@ def test_live_permission_checks_return_booleans() -> None:
 def test_microphone_uses_avfoundation_status() -> None:
     try:
         import AVFoundation
-    except Exception as exc:
-        pytest.skip(f"AVFoundation is unavailable: {exc}")
-    status = int(
-        AVFoundation.AVCaptureDevice.authorizationStatusForMediaType_(
-            AVFoundation.AVMediaTypeAudio
+
+        status = int(
+            AVFoundation.AVCaptureDevice.authorizationStatusForMediaType_(
+                AVFoundation.AVMediaTypeAudio
+            )
         )
-    )
+    except Exception:
+        report = macos_permission_report()
+        microphone = report[0]
+        assert microphone.state == "unknown"
+        assert microphone.granted is False
+        assert "AVFoundation failed to load" in microphone.instructions
+        assert ensure_microphone() is False
+        return
     assert ensure_microphone() is (status == 3)
+    report = macos_permission_report()
+    assert report[0].state in {"granted", "needed"}
 
 
 def test_accessibility_matches_ax_trust() -> None:
