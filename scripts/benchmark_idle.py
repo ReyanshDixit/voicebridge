@@ -5,6 +5,12 @@ import os
 import sys
 import time
 from pathlib import Path
+from unittest.mock import MagicMock
+
+try:
+    import sounddevice  # noqa: F401
+except Exception:
+    sys.modules["sounddevice"] = MagicMock()
 
 from voicebridge.audio.vad import VoiceActivityDetector
 from voicebridge.core.orchestrator import Orchestrator, OrchestratorConfig
