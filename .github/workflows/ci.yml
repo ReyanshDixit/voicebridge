@@ -28,12 +28,24 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
+      - name: Install macOS extras
+        if: runner.os == 'macOS'
+        run: pip install -e ".[dev,macos]"
       - name: Lint
         run: ruff check src tests
       - name: Type
         run: mypy src
       - name: Test
-        run: pytest --cov=voicebridge --cov-report=term-missing --cov-fail-under=75
+        if: runner.os == 'macOS'
+        run: |
+          pytest --cov=voicebridge --cov-report= --cov-fail-under=0
+          coverage combine
+          coverage report --fail-under=75 --show-missing
+      - name: Test
+        if: runner.os != 'macOS'
+        run: |
+          coverage run --source=voicebridge --omit='*/ui/macos_ui.py' -m pytest
+          coverage report --fail-under=75 --show-missing --omit='*/ui/macos_ui.py'
   eval:
     timeout-minutes: 45
     strategy:
@@ -54,7 +66,7 @@ jobs:
       - name: ASR eval
         run: pytest -m eval
   macos-ui:
-    timeout-minutes: 15
+    timeout-minutes: 20
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -65,18 +77,28 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev,macos]"
-      - name: Construct AppKit UI
+      - name: AppKit loop, permissions, focus, and injector
+        run: pytest tests/unit/test_macos_appkit_loop.py tests/unit/test_macos_permissions_live.py tests/unit/test_macos_focus_inject_live.py tests/unit/test_macos_autostart_launchctl.py tests/unit/test_darwin_no_tkinter.py tests/unit/test_macos_runtime.py
+  macos-package:
+    timeout-minutes: 30
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
         run: |
-          python - <<'PY'
-          from voicebridge.ui.macos_ui import construct_ui
-          ui = construct_ui()
-          assert ui["application"] is not None
-          assert ui["panel"] is not None
-          assert ui["menu"] is not None
-          assert ui["settings"] is not None
-          assert ui["permissions"] is not None
-          print("appkit-ui-ok")
-          PY
+          python -m pip install --upgrade pip
+          pip install -e ".[macos]"
+          pip install py2app
+      - name: Build unsigned VoiceBridge.app
+        run: ./scripts/build_macos_app.sh
+      - name: Upload VoiceBridge.app
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoiceBridge-app-unsigned
+          path: packaging/macos/dist/VoiceBridge.app
   shellcheck:
     timeout-minutes: 5
     runs-on: ubuntu-latest

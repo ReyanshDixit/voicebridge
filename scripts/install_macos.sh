@@ -18,7 +18,14 @@ clone_or_update() {
   if [ -d "$INSTALL_DIR/.git" ]; then
     log "Updating $INSTALL_DIR"
     git -C "$INSTALL_DIR" fetch origin "$BRANCH"
-    git -C "$INSTALL_DIR" checkout "$BRANCH"
+    if git -C "$INSTALL_DIR" show-ref --verify --quiet "refs/remotes/origin/$BRANCH"; then
+      git -C "$INSTALL_DIR" checkout -B "$BRANCH" "origin/$BRANCH"
+    elif git -C "$INSTALL_DIR" show-ref --verify --quiet "refs/heads/$BRANCH"; then
+      git -C "$INSTALL_DIR" checkout "$BRANCH"
+    else
+      log "Branch $BRANCH is not available locally or on origin"
+      exit 1
+    fi
     git -C "$INSTALL_DIR" pull --ff-only origin "$BRANCH"
     return
   fi
@@ -30,9 +37,31 @@ clone_or_update() {
   git clone --branch "$BRANCH" "$REPO_URL" "$INSTALL_DIR"
 }
 
+python_realpath() {
+  "$1" -c 'import os, sys; print(os.path.realpath(sys.executable)); print(sys.prefix); print(getattr(sys, "base_prefix", sys.prefix))'
+}
+
+is_homebrew_python() {
+  local candidate="$1"
+  local details=""
+  if [ ! -x "$candidate" ] && ! need_cmd "$candidate"; then
+    return 1
+  fi
+  details="$(python_realpath "$candidate" 2>/dev/null || true)"
+  case "$candidate $details" in
+    *[Hh]omebrew*|*[Ll]inuxbrew*|*/Cellar/*|*/opt/homebrew/*)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
 python_ok() {
   local candidate="$1"
   if [ ! -x "$candidate" ] && ! need_cmd "$candidate"; then
+    return 1
+  fi
+  if is_homebrew_python "$candidate"; then
     return 1
   fi
   "$candidate" - <<'PY' >/dev/null 2>&1
@@ -41,23 +70,38 @@ raise SystemExit(0 if sys.version_info >= (3, 12) else 1)
 PY
 }
 
+uv_managed_python() {
+  local found=""
+  if need_cmd uv; then
+    found="$(uv python find 3.12 2>/dev/null || true)"
+  elif [ -x "$HOME/.local/bin/uv" ]; then
+    found="$("$HOME/.local/bin/uv" python find 3.12 2>/dev/null || true)"
+  fi
+  if [ -n "$found" ] && python_ok "$found"; then
+    printf '%s\n' "$found"
+    return 0
+  fi
+  return 1
+}
+
 find_python() {
+  local candidate=""
+  if candidate="$(uv_managed_python)"; then
+    printf '%s\n' "$candidate"
+    return 0
+  fi
   local candidates=(
     "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3"
-    "/usr/local/bin/python3.12"
+    "$HOME/.local/share/uv/python/cpython-3.12-macos-aarch64-none/bin/python3.12"
+    "$HOME/.local/share/uv/python/cpython-3.12-macos-x86_64-none/bin/python3.12"
     "$HOME/.local/bin/python3.12"
   )
-  local candidate
   for candidate in "${candidates[@]}"; do
     if python_ok "$candidate"; then
       printf '%s\n' "$candidate"
       return 0
     fi
   done
-  if need_cmd python3.12 && python_ok "$(command -v python3.12)"; then
-    command -v python3.12
-    return 0
-  fi
   return 1
 }
 
@@ -79,6 +123,10 @@ create_venv() {
   local python_bin=""
   if python_bin="$(find_python)"; then
     log "Using Python $python_bin"
+    if is_homebrew_python "$python_bin"; then
+      log "Refusing Homebrew Python because its Tk build is unsafe on this macOS release."
+      exit 1
+    fi
     if [ ! -x "$VENV_DIR/bin/python" ]; then
       "$python_bin" -m venv "$VENV_DIR"
     fi
@@ -87,17 +135,36 @@ create_venv() {
   ensure_uv
   log "Using uv-managed Python 3.12"
   uv python install 3.12
+  python_bin="$(uv python find 3.12)"
+  if is_homebrew_python "$python_bin"; then
+    log "Refusing Homebrew Python because its Tk build is unsafe on this macOS release."
+    exit 1
+  fi
+  log "Using Python $python_bin"
   if [ ! -x "$VENV_DIR/bin/python" ]; then
-    uv venv --python 3.12 "$VENV_DIR"
+    uv venv --python "$python_bin" "$VENV_DIR"
   fi
 }
 
 install_package() {
+  if [ -x "$VENV_DIR/bin/python" ] && is_homebrew_python "$VENV_DIR/bin/python"; then
+    log "Refusing Homebrew Python in $VENV_DIR"
+    exit 1
+  fi
+  if command -v uv >/dev/null 2>&1; then
+    uv pip install --python "$VENV_DIR/bin/python" -e "$INSTALL_DIR/[asr,whisper,translate,macos]"
+    return
+  fi
+  "$VENV_DIR/bin/python" -m ensurepip --upgrade >/dev/null 2>&1 || true
   "$VENV_DIR/bin/python" -m pip install --upgrade pip
   "$VENV_DIR/bin/python" -m pip install -e "$INSTALL_DIR/[asr,whisper,translate,macos]"
 }
 
 download_models() {
+  if [ "${VOICEBRIDGE_SKIP_MODELS:-0}" = "1" ]; then
+    log "Skipping model download"
+    return
+  fi
   "$VENV_DIR/bin/voicebridge" download-models
 }
 
@@ -128,6 +195,7 @@ main() {
   print_permissions
   if [ "${VOICEBRIDGE_INSTALL_ONLY:-0}" = "1" ]; then
     log "Install complete. Launch with $VENV_DIR/bin/voicebridge run"
+    "$VENV_DIR/bin/voicebridge" status
     return
   fi
   launch_app

@@ -128,7 +128,6 @@ def _run_app_locked() -> None:
         permission_message = missing_permission_message(macos_permission_report())
         if permission_message:
             log.warning("macos_permissions_missing", detail=permission_message)
-            _show_permission_dialog(permission_message)
     elif not ensure_accessibility():
         log.warning("accessibility_not_granted")
 
@@ -295,9 +294,10 @@ def _run_app_locked() -> None:
         on_settings=open_settings,
         on_quit=quit_app,
     )
-    tray.start()
-    if permission_message:
-        tray.notify("VoiceBridge permissions", permission_message)
+    if not macos:
+        tray.start()
+        if permission_message:
+            tray.notify("VoiceBridge permissions", permission_message)
 
     avatar_cls: type[Any] = FloatingAvatar
     if macos:
@@ -316,6 +316,8 @@ def _run_app_locked() -> None:
     )
     avatar_holder["avatar"] = avatar
     refresh_avatar()
+    if macos and permission_message:
+        avatar.schedule(lambda: _show_permission_dialog(permission_message))
 
     focus = FocusController(
         detector=detector,
@@ -362,7 +364,13 @@ def _run_app_locked() -> None:
 
 
 def _show_permission_dialog(message: str) -> None:
-    if detect_platform() in (Platform.MACOS_INTEL, Platform.MACOS_APPLE_SILICON):
+    import sys
+
+    macos = sys.platform == "darwin" or detect_platform() in (
+        Platform.MACOS_INTEL,
+        Platform.MACOS_APPLE_SILICON,
+    )
+    if macos:
         try:
             from voicebridge.ui.macos_ui import show_permission_onboarding
 

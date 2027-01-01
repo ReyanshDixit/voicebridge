@@ -5,6 +5,10 @@ from voicebridge.logging_setup import get_logger
 
 log = get_logger(__name__)
 
+AV_AUTH_AUTHORIZED = 3
+IOHID_REQUEST_LISTEN = 1
+IOHID_ACCESS_GRANTED = 0
+
 
 @dataclass(frozen=True)
 class PermissionStatus:
@@ -14,6 +18,8 @@ class PermissionStatus:
 
 
 def ensure_microphone() -> bool:
+    if sys.platform == "darwin":
+        return _macos_microphone_authorized()
     try:
         import sounddevice as sd
 
@@ -21,6 +27,17 @@ def ensure_microphone() -> bool:
         return True
     except Exception as exc:
         log.warning("microphone_check_failed", error=str(exc))
+        return False
+
+
+def _macos_microphone_authorized() -> bool:
+    try:
+        from AVFoundation import AVCaptureDevice, AVMediaTypeAudio
+
+        status = int(AVCaptureDevice.authorizationStatusForMediaType_(AVMediaTypeAudio))
+        return status == AV_AUTH_AUTHORIZED
+    except Exception as exc:
+        log.warning("microphone_authorization_unavailable", error=str(exc))
         return False
 
 
@@ -43,26 +60,27 @@ def ensure_input_monitoring() -> bool:
     if sys.platform != "darwin":
         return True
     try:
+        import ctypes
+        import ctypes.util
+
+        lib_path = ctypes.util.find_library("IOKit")
+        if lib_path:
+            iokit = ctypes.cdll.LoadLibrary(lib_path)
+            iokit.IOHIDCheckAccess.restype = ctypes.c_uint32
+            iokit.IOHIDCheckAccess.argtypes = [ctypes.c_uint32]
+            return int(iokit.IOHIDCheckAccess(IOHID_REQUEST_LISTEN)) == IOHID_ACCESS_GRANTED
+    except Exception as exc:
+        log.warning("input_monitoring_iokit_unavailable", error=str(exc))
+    try:
         from Quartz import CGPreflightListenEventAccess
 
         return bool(CGPreflightListenEventAccess())
     except Exception:
-        try:
-            import ctypes
-            import ctypes.util
-
-            lib_path = ctypes.util.find_library("IOKit")
-            if not lib_path:
-                return False
-            iokit = ctypes.cdll.LoadLibrary(lib_path)
-            iokit.IOHIDCheckAccess.restype = ctypes.c_uint32
-            return int(iokit.IOHIDCheckAccess(1)) == 0
-        except Exception:
-            log.warning(
-                "input_monitoring_check_unavailable",
-                hint="Grant Input Monitoring in System Settings",
-            )
-            return False
+        log.warning(
+            "input_monitoring_check_unavailable",
+            hint="Grant Input Monitoring in System Settings",
+        )
+        return False
 
 
 def macos_permission_report() -> list[PermissionStatus]:
