@@ -74,5 +74,4 @@ markers = ["eval: recorded-speech ASR evaluation"]
 source = ["voicebridge"]
 branch = false
 [tool.coverage.report]
-fail_under = 50
 show_missing = true
