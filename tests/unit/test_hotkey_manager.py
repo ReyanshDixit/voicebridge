@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 from voicebridge.hotkeys import manager
@@ -21,7 +23,11 @@ def test_invalid_hotkey_raises_hotkey_error(monkeypatch: pytest.MonkeyPatch) -> 
     def boom(mapping: object) -> object:
         raise ValueError("bad token <ctrl")
 
-    monkeypatch.setattr(manager.keyboard, "GlobalHotKeys", boom)
+    monkeypatch.setattr(
+        manager,
+        "load_keyboard",
+        lambda: type("K", (), {"GlobalHotKeys": staticmethod(boom)})(),
+    )
     with pytest.raises(HotkeyError, match="invalid hotkey"):
         HotkeyManager("<ctrl>+<alt>+<space>", lambda: None).start()
 
@@ -34,7 +40,7 @@ def test_start_registers_listener_once(monkeypatch: pytest.MonkeyPatch) -> None:
         created.append(listener)
         return listener
 
-    monkeypatch.setattr(manager.keyboard, "GlobalHotKeys", factory)
+    monkeypatch.setattr(manager, "load_keyboard", lambda: SimpleNamespace(GlobalHotKeys=factory))
     hotkeys = HotkeyManager("<ctrl>+<alt>+v", lambda: None)
     hotkeys.start()
     hotkeys.start()
@@ -53,7 +59,7 @@ def test_hotkey_callback_runs_and_errors_are_logged(monkeypatch: pytest.MonkeyPa
     def factory(mapping: object) -> FakeListener:
         return FakeListener(mapping)
 
-    monkeypatch.setattr(manager.keyboard, "GlobalHotKeys", factory)
+    monkeypatch.setattr(manager, "load_keyboard", lambda: SimpleNamespace(GlobalHotKeys=factory))
     hotkeys = HotkeyManager("<ctrl>+<shift>+v", lambda: events.append("hit"))
     hotkeys.start()
     hotkeys._on_hotkey()

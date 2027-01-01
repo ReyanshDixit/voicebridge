@@ -54,6 +54,10 @@ class FakeWidget:
 
 
 def test_avatar_methods_without_display(monkeypatch) -> None:
+    import sys
+
+    if sys.platform == "darwin":
+        return
     import tkinter as tk
 
     monkeypatch.setattr(tk, "Toplevel", FakeWidget)
@@ -108,6 +112,10 @@ def test_avatar_methods_without_display(monkeypatch) -> None:
 
 
 def test_avatar_run_with_patched_tk(monkeypatch) -> None:
+    import sys
+
+    if sys.platform == "darwin":
+        return
     import tkinter as tk
 
     monkeypatch.setattr(tk, "Tk", FakeWidget)

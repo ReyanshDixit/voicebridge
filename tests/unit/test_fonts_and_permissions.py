@@ -24,7 +24,7 @@ def test_missing_permission_message_lists_grant_steps() -> None:
     )
     assert "Microphone" in message
     assert "Input Monitoring" in message
-    assert "- Accessibility:" not in message
+    assert "Accessibility" not in message
 
 
 def test_silence_seconds_default_and_bounds() -> None:

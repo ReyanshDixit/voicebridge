@@ -1,4 +1,5 @@
 import contextlib
+import sys
 import tempfile
 from pathlib import Path
 
@@ -19,18 +20,28 @@ def _purge_legacy_preview_files() -> None:
 
 def confirm_preview(result: PipelineResult) -> str | None:
     _purge_legacy_preview_files()
+    if sys.platform == "darwin":
+        return _run_appkit_preview(result)
     if not _has_tkinter():
         return result.translated_text
     return _run_preview(result)
 
 
 def _has_tkinter() -> bool:
+    if sys.platform == "darwin":
+        return False
     try:
         import tkinter
 
         return tkinter is not None
     except Exception:
         return False
+
+
+def _run_appkit_preview(result: PipelineResult) -> str | None:
+    from voicebridge.ui.macos_ui import confirm_macos_preview
+
+    return confirm_macos_preview(result)
 
 
 def _run_preview(result: PipelineResult) -> str | None:

@@ -5,7 +5,14 @@ OPTIONS = {
     "argv_emulation": False,
     "plist": "Info.plist",
     "packages": ["voicebridge"],
-    "includes": ["tkinter"],
+    "includes": [
+        "AppKit",
+        "Foundation",
+        "Quartz",
+        "ApplicationServices",
+        "AVFoundation",
+    ],
+    "excludes": ["tkinter", "Tkinter", "_tkinter"],
 }
 
 setup(

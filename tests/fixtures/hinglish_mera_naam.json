@@ -1,0 +1,21 @@
+{
+  "file": "hinglish_mera_naam.wav",
+  "sha256": "d581e8a1569037314a428328f11050520f7cfcc80aab47c877882ff0eccb5796",
+  "sample_rate": 16000,
+  "channels": 1,
+  "sample_width_bytes": 2,
+  "duration_seconds": 1.92,
+  "language": "hi",
+  "script": "latin",
+  "reference": "Mera naam Sukhkamal hai",
+  "english_reference": "My name is Sukhkamal",
+  "source": "https://huggingface.co/datasets/eduhk-compling/s11609150_Kaur_Sukhkamalpreet",
+  "source_title": "s001.wav Mera naam Sukhkamal hai",
+  "speaker": "Sukhkamalpreet Kaur, smartphone recording",
+  "license": "CC-BY-SA-4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "modifications": "Converted from 44.1 kHz stereo PCM to 16 kHz mono PCM WAV.",
+  "max_wer": 0.5,
+  "quality_bar": "English output must contain 'my name is' and a recognizable form of the spoken name.",
+  "backend": "whisper"
+}

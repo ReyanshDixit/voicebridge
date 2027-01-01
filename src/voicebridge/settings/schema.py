@@ -116,6 +116,11 @@ class Settings(BaseModel):
                 cleaned.append(code)
         return cleaned
 
+    def constrained_source_languages(self) -> tuple[str, ...]:
+        if self.source_language_override:
+            return (self.source_language_override,)
+        return tuple(self.source_languages)
+
     @field_validator("favorite_languages")
     @classmethod
     def validate_favorites(cls, value: list[str]) -> list[str]:

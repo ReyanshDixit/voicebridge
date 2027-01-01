@@ -1,7 +1,13 @@
+import os
 import sys
 from unittest.mock import MagicMock
 
 import pytest
+
+if os.environ.get("COVERAGE_PROCESS_START"):
+    import coverage
+
+    coverage.process_startup()
 
 for _name in ("sounddevice", "pynput", "pynput.keyboard", "pygetwindow", "pystray"):
     try:
@@ -11,17 +17,19 @@ for _name in ("sounddevice", "pynput", "pynput.keyboard", "pygetwindow", "pystra
 
 
 @pytest.fixture(autouse=True)
-def disable_live_preview(monkeypatch):
+def disable_live_preview(monkeypatch, request):
+    if "orchestrator" not in request.node.nodeid:
+        return
     monkeypatch.setattr(
-        "voicebridge.core.orchestrator.LivePreview.start",
+        "voicebridge.ui.live_preview.LivePreview.start",
         lambda self: None,
     )
     monkeypatch.setattr(
-        "voicebridge.core.orchestrator.LivePreview.update",
+        "voicebridge.ui.live_preview.LivePreview.update",
         lambda self, text: None,
     )
     monkeypatch.setattr(
-        "voicebridge.core.orchestrator.LivePreview.close",
+        "voicebridge.ui.live_preview.LivePreview.close",
         lambda self: None,
     )
 

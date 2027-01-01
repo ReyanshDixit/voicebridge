@@ -1,6 +1,4 @@
 import sys
-import tkinter as tk
-from tkinter import messagebox, ttk
 
 from voicebridge.config import load_settings, save_settings
 from voicebridge.languages import (
@@ -24,6 +22,9 @@ def show_settings() -> None:
 
 
 def show_tk_settings(on_ready=None) -> None:
+    import tkinter as tk
+    from tkinter import messagebox, ttk
+
     root = tk.Tk()
     root.title("VoiceBridge Settings")
     root.geometry("560x760")

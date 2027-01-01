@@ -6,12 +6,16 @@ from pathlib import Path
 
 import pytest
 
+from voicebridge.asr.language_id import LanguageIdentifier
 from voicebridge.asr.tinyasr_engine import ASREngine
 from voicebridge.asr.whisper_engine import WhisperEngine, whisper_available
+from voicebridge.core.pipeline import Pipeline
+from voicebridge.translation.argos_provider import ArgosProvider
 
 FIXTURE_DIR = Path(__file__).resolve().parents[1] / "fixtures"
 EN_META_PATH = FIXTURE_DIR / "north_wind_8s.json"
 HI_META_PATH = FIXTURE_DIR / "hindi_intro_devdutt.json"
+HINGLISH_META_PATH = FIXTURE_DIR / "hinglish_mera_naam.json"
 
 
 def _tokens(text: str) -> list[str]:
@@ -95,3 +99,76 @@ def test_hindi_speech_asr_wer() -> None:
     assert error <= float(meta["max_wer"]), (
         f"WER {error:.3f} exceeded {meta['max_wer']}: {hypothesis!r}"
     )
+
+
+@pytest.mark.eval
+def test_source_languages_constrain_whisper_lid() -> None:
+    if not whisper_available():
+        pytest.skip("faster-whisper is not installed")
+    meta = _load_meta(HI_META_PATH)
+    wav_path = FIXTURE_DIR / meta["file"]
+    pcm, sample_rate = _pcm_from_wav(wav_path)
+    lid = LanguageIdentifier(backend="whisper", allowed_languages=["en", "es"])
+    result = lid.detect(pcm, sample_rate)
+    assert result.language in {"en", "es"}
+    unconstrained = LanguageIdentifier(backend="whisper", allowed_languages=[])
+    opened = unconstrained.detect(pcm, sample_rate)
+    assert opened.language == "hi"
+
+
+@pytest.mark.eval
+def test_hinglish_to_english_quality() -> None:
+    if not whisper_available():
+        pytest.skip("faster-whisper is not installed")
+    meta = _load_meta(HINGLISH_META_PATH)
+    wav_path = FIXTURE_DIR / meta["file"]
+    pcm, sample_rate = _pcm_from_wav(wav_path)
+    engine = WhisperEngine(language=None, allowed_languages=("en", "hi"))
+    lid = LanguageIdentifier(backend="whisper", allowed_languages=["en", "hi"])
+    translator = ArgosProvider(allow_download=True)
+    pipeline = Pipeline(engine, lid, translator)
+    result = pipeline.run(
+        pcm=pcm,
+        sample_rate=sample_rate,
+        target_language="en",
+        source_languages=["en", "hi"],
+    )
+    english = result.translated_text.strip()
+    lowered = english.lower()
+    print(f"hinglish_source={result.source_text}")
+    print(f"hinglish_english={english}")
+    print(f"hinglish_language={result.source_language}")
+    assert result.source_text.strip(), result.source_text
+    assert "my name is" in lowered, english
+    assert any(token in lowered for token in ("sukhkamal", "sukamal", "sukh")), english
+    error = _wer(meta["english_reference"], english)
+    print(f"hinglish_wer={error:.3f}")
+    assert error <= float(meta["max_wer"]), (
+        f"WER {error:.3f} exceeded {meta['max_wer']}: {english!r}"
+    )
+
+
+@pytest.mark.eval
+def test_hindi_to_english_quality() -> None:
+    if not whisper_available():
+        pytest.skip("faster-whisper is not installed")
+    meta = _load_meta(HI_META_PATH)
+    wav_path = FIXTURE_DIR / meta["file"]
+    pcm, sample_rate = _pcm_from_wav(wav_path)
+    engine = WhisperEngine(language="hi")
+    lid = LanguageIdentifier(backend="whisper")
+    translator = ArgosProvider(allow_download=True)
+    pipeline = Pipeline(engine, lid, translator)
+    result = pipeline.run(
+        pcm=pcm,
+        sample_rate=sample_rate,
+        target_language="en",
+        source_language_override="hi",
+    )
+    english = result.translated_text.strip()
+    lowered = english.lower()
+    print(f"hindi_source={result.source_text}")
+    print(f"hindi_english={english}")
+    assert "my name is" in lowered, english
+    assert "devdutt" in lowered or "devdut" in lowered, english
+    assert english != result.source_text

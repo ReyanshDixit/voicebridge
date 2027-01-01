@@ -1,5 +1,7 @@
 import os
+import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +11,7 @@ log = get_logger(__name__)
 
 APP_LABEL = "VoiceBridge"
 MACOS_PLIST_NAME = "com.voicebridge.assistant.plist"
+MACOS_AGENT_LABEL = "com.voicebridge.assistant"
 WINDOWS_RUN_VALUE = "VoiceBridge"
 LINUX_DESKTOP_NAME = "voicebridge.desktop"
 
@@ -44,9 +47,63 @@ def launch_at_login_enabled() -> bool:
     return linux_desktop_path().is_file()
 
 
+def macos_launch_domain() -> str:
+    getuid = getattr(os, "getuid", None)
+    uid = int(getuid()) if callable(getuid) else 0
+    return f"gui/{uid}"
+
+
+def _launchctl(args: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["launchctl", *args],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+
+def load_macos_agent(path: Path | None = None) -> bool:
+    plist = path or macos_plist_path()
+    if not plist.is_file():
+        return False
+    domain = macos_launch_domain()
+    _launchctl(["bootout", f"{domain}/{MACOS_AGENT_LABEL}"])
+    bootstrapped = _launchctl(["bootstrap", domain, str(plist)])
+    if bootstrapped.returncode == 0:
+        return True
+    loaded = _launchctl(["load", str(plist)])
+    if loaded.returncode == 0:
+        return True
+    log.warning(
+        "macos_launch_agent_load_failed",
+        error=(bootstrapped.stderr or loaded.stderr or "").strip(),
+    )
+    return False
+
+
+def unload_macos_agent(path: Path | None = None) -> bool:
+    plist = path or macos_plist_path()
+    domain = macos_launch_domain()
+    _launchctl(["bootout", f"{domain}/{MACOS_AGENT_LABEL}"])
+    if plist.exists():
+        _launchctl(["unload", str(plist)])
+    for _ in range(10):
+        printed = _launchctl(["print", f"{domain}/{MACOS_AGENT_LABEL}"])
+        if printed.returncode != 0:
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def macos_agent_loaded() -> bool:
+    printed = _launchctl(["print", f"{macos_launch_domain()}/{MACOS_AGENT_LABEL}"])
+    return printed.returncode == 0
+
+
 def _set_macos(enabled: bool) -> None:
     path = macos_plist_path()
     if not enabled:
+        unload_macos_agent(path)
         if path.exists():
             path.unlink()
         return
@@ -59,7 +116,7 @@ def _set_macos(enabled: bool) -> None:
         '<plist version="1.0">\n'
         "<dict>\n"
         "    <key>Label</key>\n"
-        "    <string>com.voicebridge.assistant</string>\n"
+        f"    <string>{MACOS_AGENT_LABEL}</string>\n"
         "    <key>ProgramArguments</key>\n"
         "    <array>\n"
         f"{args}"
@@ -72,6 +129,7 @@ def _set_macos(enabled: bool) -> None:
         "</plist>\n"
     )
     path.write_text(payload, encoding="utf-8")
+    load_macos_agent(path)
 
 
 def _set_windows(enabled: bool) -> None:

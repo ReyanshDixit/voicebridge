@@ -5,6 +5,7 @@ from typing import Any
 
 import numpy as np
 
+from voicebridge.languages import pick_allowed_language
 from voicebridge.logging_setup import get_logger
 
 log = get_logger(__name__)
@@ -103,12 +104,15 @@ class WhisperEngine:
         model_path: Path | None = None,
         language: str | None = None,
         compute_type: str = "float32",
+        allowed_languages: tuple[str, ...] | list[str] | None = None,
     ) -> None:
         self.model_path = model_path
         self.language = language
         self.compute_type = compute_type
+        self.allowed_languages = tuple(allowed_languages or ())
         self._model: Any = None
         self.last_language: str | None = language
+        self.last_language_probs: list[tuple[str, float]] = []
         self._live_pcm = bytearray()
         self._live_partial = ""
         self._live_language = language
@@ -207,20 +211,88 @@ class WhisperEngine:
             self.last_language = language
         return text
 
-    def _transcribe_pcm(self, pcm: bytes, language: str | None) -> tuple[str, str | None]:
+    def translate_to_english(
+        self,
+        pcm: bytes,
+        sample_rate: int,
+        language: str | None = None,
+    ) -> str:
+        if not pcm:
+            raise WhisperError("refusing to translate empty PCM")
+        if sample_rate != 16000:
+            raise WhisperError(f"whisper expects 16000 Hz PCM, got {sample_rate}")
+        text, detected = self._transcribe_pcm(
+            pcm,
+            language or self.language,
+            task="translate",
+        )
+        if detected:
+            self.last_language = detected
+        return text
+
+    def detect_language(self, pcm: bytes, sample_rate: int) -> str | None:
+        if sample_rate != 16000:
+            raise WhisperError(f"whisper expects 16000 Hz PCM, got {sample_rate}")
+        if not pcm:
+            return None
         self._ensure()
         samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+        language, _probability, probs = self._model.detect_language(samples)
+        parsed = [(str(code), float(score)) for code, score in probs]
+        self.last_language_probs = parsed
+        chosen = pick_allowed_language(
+            str(language) if language else None,
+            () if self.language else self.allowed_languages,
+            self.language or "en",
+            parsed,
+        )
+        self.last_language = chosen
+        return chosen
+
+    def _candidate_language(self, pcm: bytes, language: str | None) -> str | None:
+        if language:
+            return language
+        if self.language:
+            return self.language
+        if not self.allowed_languages:
+            return None
+        if len(self.allowed_languages) == 1:
+            return self.allowed_languages[0]
+        detected = self.detect_language(pcm, 16000)
+        return detected
+
+    def _transcribe_pcm(
+        self,
+        pcm: bytes,
+        language: str | None,
+        task: str = "transcribe",
+    ) -> tuple[str, str | None]:
+        self._ensure()
+        samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+        chosen: str | None
+        if task == "translate" and language:
+            chosen = language
+        else:
+            chosen = self._candidate_language(pcm, language)
         kwargs: dict[str, Any] = {
             "beam_size": 5,
             "vad_filter": False,
             "without_timestamps": True,
-            "task": "transcribe",
+            "task": task,
             "temperature": 0.0,
             "condition_on_previous_text": False,
         }
-        if language:
-            kwargs["language"] = language
+        if chosen:
+            kwargs["language"] = chosen
         segments, info = self._model.transcribe(samples, **kwargs)
         text = " ".join(segment.text.strip() for segment in segments if segment.text).strip()
         detected = getattr(info, "language", None)
-        return text, str(detected) if detected else language
+        resolved = chosen or (str(detected) if detected else language)
+        if resolved and not self.language and self.allowed_languages:
+            resolved = pick_allowed_language(
+                resolved,
+                self.allowed_languages,
+                self.allowed_languages[0],
+                self.last_language_probs,
+            )
+        return text, resolved
