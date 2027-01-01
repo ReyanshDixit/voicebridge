@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -16,12 +17,26 @@ class LanguageDetection:
 
 
 class LanguageIdentifier:
-    def __init__(self, fallback_language: str = "en") -> None:
+    def __init__(self, fallback_language: str = "en", backend: str = "tinyasr") -> None:
         self.fallback_language = fallback_language
+        self.backend = backend
         self._model = None
         self._unavailable = False
+        self._whisper: Any = None
 
     def _ensure(self) -> None:
+        if self.backend == "whisper":
+            if self._whisper is not None or self._unavailable:
+                return
+            try:
+                from voicebridge.asr.whisper_engine import WhisperEngine
+
+                self._whisper = WhisperEngine()
+                self._whisper.warmup()
+            except Exception as exc:
+                log.warning("language_id_unavailable", error=str(exc))
+                self._unavailable = True
+            return
         if self._model is not None or self._unavailable:
             return
         try:
@@ -39,10 +54,13 @@ class LanguageIdentifier:
 
     def warmup(self) -> None:
         self._ensure()
+        if self._whisper is not None:
+            self._whisper.warmup()
 
     def detect(self, pcm: bytes, sample_rate: int) -> LanguageDetection:
         self._ensure()
-        if self._model is None:
+        whisper_ready = self.backend == "whisper" and self._whisper is not None
+        if self._model is None and not whisper_ready:
             log.warning(
                 "language_id_fallback",
                 reason="tinylid_unavailable",
@@ -65,7 +83,10 @@ class LanguageIdentifier:
                 reason="empty_audio",
             )
         try:
-            language = self._detect_with_model(pcm, sample_rate)
+            if self.backend == "whisper":
+                language = self._detect_with_whisper(pcm, sample_rate)
+            else:
+                language = self._detect_with_model(pcm, sample_rate)
         except Exception as exc:
             log.warning("language_id_error", error=str(exc))
             language = None
@@ -112,3 +133,12 @@ class LanguageIdentifier:
         samples = np.frombuffer(pcm, dtype=np.int16)
         result = model.detect(samples, sample_rate=sample_rate)
         return getattr(result, "language", None) or str(result)
+
+    def _detect_with_whisper(self, pcm: bytes, sample_rate: int) -> str | None:
+        if sample_rate != 16000:
+            raise ASRError(f"whisper expects 16000 Hz PCM, got {sample_rate}")
+        engine = self._whisper
+        if engine is None:
+            return None
+        engine.transcribe(pcm, sample_rate)
+        return engine.last_language
