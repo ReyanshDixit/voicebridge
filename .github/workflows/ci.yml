@@ -98,7 +98,7 @@ jobs:
       - name: Build unsigned VoiceBridge.app
         run: ./scripts/build_macos_app.sh
       - name: Upload VoiceBridge.app
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: VoiceBridge-app-unsigned
           path: packaging/macos/dist/VoiceBridge.app
