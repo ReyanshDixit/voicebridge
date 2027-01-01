@@ -932,20 +932,17 @@ def confirm_macos_preview(result: Any) -> str | None:
     target.setStringValue_(str(getattr(result, "translated_text", "") or ""))
     content.addSubview_(target)
     outcome: dict[str, str | None] = {"value": None}
+    finished = {"value": False}
 
     def accept() -> None:
         outcome["value"] = str(target.stringValue() or "").strip()
+        finished["value"] = True
         window.close()
-        app = appkit.NSApplication.sharedApplication()
-        if app.modalWindow() is not None:
-            app.stopModal()
 
     def cancel() -> None:
         outcome["value"] = None
+        finished["value"] = True
         window.close()
-        app = appkit.NSApplication.sharedApplication()
-        if app.modalWindow() is not None:
-            app.stopModal()
 
     insert = appkit.NSButton.alloc().initWithFrame_(foundation.NSMakeRect(336, 24, 160, 40))
     _style_button(insert, "Insert")
@@ -962,10 +959,22 @@ def confirm_macos_preview(result: Any) -> str | None:
     window.makeKeyAndOrderFront_(None)
     app = ensure_application()
     app.activateIgnoringOtherApps_(True)
-    if app.isRunning() or _LOOP_RUNNING:
-        app.runModalForWindow_(window)
-    else:
-        app.run()
+
+    def pump() -> None:
+        event = app.nextEventMatchingMask_untilDate_inMode_dequeue_(
+            appkit.NSEventMaskAny,
+            foundation.NSDate.dateWithTimeIntervalSinceNow_(0.05),
+            appkit.NSDefaultRunLoopMode,
+            True,
+        )
+        if event is not None:
+            app.sendEvent_(event)
+        app.updateWindows()
+        if not bool(window.isVisible()):
+            finished["value"] = True
+
+    while not finished["value"]:
+        pump()
     return outcome["value"]
 
 

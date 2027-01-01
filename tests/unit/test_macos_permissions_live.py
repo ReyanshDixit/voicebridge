@@ -31,10 +31,13 @@ def test_live_permission_checks_return_booleans() -> None:
 
 
 def test_microphone_uses_avfoundation_status() -> None:
-    avfoundation = pytest.importorskip("AVFoundation")
+    try:
+        import AVFoundation
+    except Exception as exc:
+        pytest.skip(f"AVFoundation is unavailable: {exc}")
     status = int(
-        avfoundation.AVCaptureDevice.authorizationStatusForMediaType_(
-            avfoundation.AVMediaTypeAudio
+        AVFoundation.AVCaptureDevice.authorizationStatusForMediaType_(
+            AVFoundation.AVMediaTypeAudio
         )
     )
     assert ensure_microphone() is (status == 3)

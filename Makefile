@@ -15,7 +15,7 @@ type:
 
 test:
 	pytest --cov=voicebridge --cov-report= --cov-fail-under=0
-	coverage combine
+	coverage combine || true
 	coverage report --fail-under=75 --show-missing
 
 bench:

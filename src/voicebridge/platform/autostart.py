@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -81,15 +82,15 @@ def load_macos_agent(path: Path | None = None) -> bool:
 def unload_macos_agent(path: Path | None = None) -> bool:
     plist = path or macos_plist_path()
     domain = macos_launch_domain()
-    bootout = _launchctl(["bootout", f"{domain}/{MACOS_AGENT_LABEL}"])
-    if bootout.returncode == 0:
-        return True
+    _launchctl(["bootout", f"{domain}/{MACOS_AGENT_LABEL}"])
     if plist.exists():
-        unloaded = _launchctl(["unload", str(plist)])
-        if unloaded.returncode == 0:
+        _launchctl(["unload", str(plist)])
+    for _ in range(10):
+        printed = _launchctl(["print", f"{domain}/{MACOS_AGENT_LABEL}"])
+        if printed.returncode != 0:
             return True
-    printed = _launchctl(["print", f"{domain}/{MACOS_AGENT_LABEL}"])
-    return printed.returncode != 0
+        time.sleep(0.1)
+    return False
 
 
 def macos_agent_loaded() -> bool:
