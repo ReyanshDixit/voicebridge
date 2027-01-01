@@ -3,6 +3,7 @@ import tempfile
 from pathlib import Path
 
 from voicebridge.core.pipeline import PipelineResult
+from voicebridge.ui.fonts import apply_script_font
 
 
 def _legacy_preview_paths() -> tuple[Path, Path]:
@@ -52,11 +53,13 @@ def _run_preview(result: PipelineResult) -> str | None:
 
     ttk.Label(frame, text="Source").pack(anchor="w")
     source_text = tk.Text(frame, height=4)
+    apply_script_font(source_text, result.source_language)
     source_text.insert("1.0", result.source_text)
     source_text.pack(fill="x", pady=(2, 8))
 
     ttk.Label(frame, text="Translated").pack(anchor="w")
     target_text = tk.Text(frame, height=6)
+    apply_script_font(target_text, result.target_language)
     target_text.insert("1.0", result.translated_text)
     target_text.pack(fill="both", expand=True, pady=(2, 8))
 
