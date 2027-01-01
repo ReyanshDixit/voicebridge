@@ -15,12 +15,16 @@ from voicebridge.focus.base import FocusDetector, FocusTarget
 from voicebridge.focus.gating import should_inject, should_listen
 from voicebridge.injection.base import TextInjector
 from voicebridge.logging_setup import get_logger
-from voicebridge.ui.live_preview import LivePreview
-from voicebridge.ui.preview_window import confirm_preview
 
 log = get_logger(__name__)
 
 EVENT_QUEUE_MAXSIZE = 32
+
+
+def confirm_preview(result: PipelineResult) -> str | None:
+    from voicebridge.ui.preview_window import confirm_preview as preview
+
+    return preview(result)
 
 
 @dataclass
@@ -261,6 +265,8 @@ class Orchestrator:
         preview_enabled = getattr(settings, "preview_enabled", self.config.preview_enabled)
         auto_inject = getattr(settings, "auto_inject", self.config.auto_inject)
         if live_preview_enabled and preview_enabled and not auto_inject:
+            from voicebridge.ui.live_preview import LivePreview
+
             live = LivePreview(language=settings.target_language or "en")
             live.start()
         self.capture.start()

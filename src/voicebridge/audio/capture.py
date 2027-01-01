@@ -1,10 +1,20 @@
 import queue
-
-import sounddevice as sd
+from typing import Any
 
 from voicebridge.logging_setup import get_logger
 
 log = get_logger(__name__)
+
+_sd: Any = None
+
+
+def sounddevice_backend() -> Any:
+    global _sd
+    if _sd is None:
+        import sounddevice as backend
+
+        _sd = backend
+    return _sd
 
 
 class AudioCapture:
@@ -17,7 +27,7 @@ class AudioCapture:
         self.sample_rate = sample_rate
         self.block_size = block_size
         self.device = device
-        self._stream: sd.InputStream | None = None
+        self._stream: Any = None
         self._queue: queue.Queue[bytes] = queue.Queue(maxsize=64)
 
     @property
@@ -35,7 +45,8 @@ class AudioCapture:
         if self._stream is not None:
             return
         self.drain()
-        self._stream = sd.InputStream(
+        backend = sounddevice_backend()
+        self._stream = backend.InputStream(
             samplerate=self.sample_rate,
             blocksize=self.block_size,
             channels=1,
@@ -75,7 +86,7 @@ class AudioCapture:
 
     def list_devices(self) -> list[dict]:
         result = []
-        for idx, dev in enumerate(sd.query_devices()):
+        for idx, dev in enumerate(sounddevice_backend().query_devices()):
             if dev.get("max_input_channels", 0) > 0:
                 result.append(
                     {

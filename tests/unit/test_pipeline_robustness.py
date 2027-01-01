@@ -172,7 +172,10 @@ def test_audio_queue_is_bounded(monkeypatch) -> None:
         def close(self) -> None:
             return None
 
-    monkeypatch.setattr("voicebridge.audio.capture.sd.InputStream", DummyStream)
+    monkeypatch.setattr(
+        "voicebridge.audio.capture.sounddevice_backend",
+        lambda: type("SD", (), {"InputStream": DummyStream})(),
+    )
     capture = AudioCapture()
     assert capture._queue.maxsize == 64
     capture.start()
