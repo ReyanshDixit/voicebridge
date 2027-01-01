@@ -1,3 +1,4 @@
+import contextlib
 import sys
 import threading
 from collections.abc import Callable
@@ -39,12 +40,26 @@ class LivePreview:
         if sys.platform == "darwin":
             self._close_appkit()
             return
+        root = self._root
+        if root is not None:
+            with contextlib.suppress(Exception):
+                root.after(0, self._quit_tk)
         thread = self._thread
         if thread is not None and thread is not threading.current_thread():
-            thread.join(timeout=1.0)
-        self._thread = None
-        self._root = None
-        self._label = None
+            thread.join(timeout=2.0)
+        if thread is None or not thread.is_alive():
+            self._thread = None
+            self._root = None
+            self._label = None
+
+    def _quit_tk(self) -> None:
+        root = self._root
+        if root is None:
+            return
+        with contextlib.suppress(Exception):
+            root.quit()
+        with contextlib.suppress(Exception):
+            root.destroy()
 
     def _start_appkit(self) -> None:
         from voicebridge.ui.macos_ui import LivePartialPanel, call_on_main
@@ -122,6 +137,11 @@ class LivePreview:
             root.mainloop()
         except Exception:
             return
+        finally:
+            with contextlib.suppress(Exception):
+                root.destroy()
+            self._root = None
+            self._label = None
 
 
 def noop_partial(_: str) -> None:
