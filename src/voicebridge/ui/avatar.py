@@ -307,6 +307,8 @@ class FloatingAvatar:
             root = self._root
             if root is not None:
                 with contextlib.suppress(Exception):
+                    root.quit()
+                with contextlib.suppress(Exception):
                     root.destroy()
             return
         drain_ui_queue()
