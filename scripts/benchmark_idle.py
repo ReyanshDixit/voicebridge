@@ -1,23 +1,48 @@
 import argparse
 import asyncio
 import contextlib
+import importlib
 import os
 import sys
 import time
+import types
 from pathlib import Path
 from unittest.mock import MagicMock
 
-try:
-    import sounddevice  # noqa: F401
-except Exception:
-    sys.modules["sounddevice"] = MagicMock()
 
-from voicebridge.audio.vad import VoiceActivityDetector
-from voicebridge.core.orchestrator import Orchestrator, OrchestratorConfig
-from voicebridge.core.pipeline import PipelineResult
-from voicebridge.focus.base import FocusTarget
-from voicebridge.focus.static import StaticFocusDetector
-from voicebridge.settings.schema import Settings
+def _stub_module(name: str) -> types.ModuleType:
+    module = sys.modules.get(name)
+    if isinstance(module, types.ModuleType):
+        return module
+    module = types.ModuleType(name)
+    sys.modules[name] = module
+    return module
+
+
+for _name in ("sounddevice", "pynput", "pynput.keyboard", "pygetwindow", "pystray"):
+    try:
+        __import__(_name)
+    except Exception:
+        _stub_module(_name)
+
+_pynput = sys.modules.get("pynput")
+_keyboard = sys.modules.get("pynput.keyboard")
+if isinstance(_pynput, types.ModuleType) and _keyboard is not None:
+    _pynput.keyboard = _keyboard
+if isinstance(_keyboard, types.ModuleType):
+    if not hasattr(_keyboard, "Controller"):
+        _keyboard.Controller = MagicMock
+    if not hasattr(_keyboard, "Key"):
+        _keyboard.Key = MagicMock
+
+VoiceActivityDetector = importlib.import_module("voicebridge.audio.vad").VoiceActivityDetector
+_orchestrator = importlib.import_module("voicebridge.core.orchestrator")
+Orchestrator = _orchestrator.Orchestrator
+OrchestratorConfig = _orchestrator.OrchestratorConfig
+PipelineResult = importlib.import_module("voicebridge.core.pipeline").PipelineResult
+FocusTarget = importlib.import_module("voicebridge.focus.base").FocusTarget
+StaticFocusDetector = importlib.import_module("voicebridge.focus.static").StaticFocusDetector
+Settings = importlib.import_module("voicebridge.settings.schema").Settings
 
 
 class StubCapture:
