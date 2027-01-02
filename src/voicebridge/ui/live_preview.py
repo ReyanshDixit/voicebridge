@@ -4,10 +4,29 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
+STAGE_LABELS: tuple[str, ...] = ("Listening", "Transcribing", "Detecting", "Translating")
+
+
+def normalize_stage(stage: str | None) -> str:
+    value = (stage or "").strip()
+    for label in STAGE_LABELS:
+        if value.lower() == label.lower():
+            return label
+    return value or "Listening"
+
+
+def format_live_preview(stage: str, text: str) -> str:
+    label = normalize_stage(stage)
+    cleaned = (text or "").strip()
+    if cleaned:
+        return f"{label}: {cleaned}"
+    return f"{label}..."
+
 
 class LivePreview:
-    def __init__(self, language: str = "en") -> None:
+    def __init__(self, language: str = "en", stage: str = "Listening") -> None:
         self.language = language
+        self._stage = normalize_stage(stage)
         self._text = ""
         self._closed = threading.Event()
         self._ready = threading.Event()
@@ -27,9 +46,23 @@ class LivePreview:
         self._thread.start()
         self._ready.wait(timeout=2.0)
 
+    @property
+    def stage(self) -> str:
+        with self._lock:
+            return self._stage
+
     def update(self, text: str) -> None:
         with self._lock:
             self._text = text
+        if sys.platform == "darwin":
+            self._refresh_appkit()
+
+    def set_stage(self, stage: str) -> None:
+        normalized = normalize_stage(stage)
+        with self._lock:
+            if normalized == self._stage:
+                return
+            self._stage = normalized
         if sys.platform == "darwin":
             self._refresh_appkit()
 
@@ -52,7 +85,8 @@ class LivePreview:
                 self._ready.set()
                 return
             panel = LivePartialPanel(language=self.language)
-            panel.show(self._text or "Listening...")
+            with self._lock:
+                panel.show(format_live_preview(self._stage, self._text))
             self._panel = panel
             self._ready.set()
 
@@ -65,7 +99,8 @@ class LivePreview:
             return
         from voicebridge.ui.macos_ui import call_on_main
 
-        text = self._text or "Listening..."
+        with self._lock:
+            text = format_live_preview(self._stage, self._text)
         call_on_main(lambda: panel.show(text))
 
     def _close_appkit(self) -> None:
@@ -120,8 +155,10 @@ class LivePreview:
             root.quit()
             return
         with self._lock:
-            text = self._text
-        label.configure(text=text or "Listening...")
+            stage = self._stage
+            text = format_live_preview(stage, self._text)
+        label.configure(text=text)
+        root.title(f"VoiceBridge - {stage}")
         root.after(80, self._poll, root, label)
 
 
