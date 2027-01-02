@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import pytest
@@ -47,10 +48,8 @@ def test_construct_ui_importable() -> None:
 
 
 def test_construct_ui_builds_real_windows() -> None:
-    import sys
-
     if sys.platform != "darwin":
-        return
+        pytest.skip("AppKit windows require macOS")
     from voicebridge.ui.macos_ui import LivePartialPanel, construct_ui
 
     ui = construct_ui()
@@ -70,10 +69,8 @@ def test_construct_ui_builds_real_windows() -> None:
 
 
 def test_show_settings_uses_appkit_on_darwin(monkeypatch) -> None:
-    import sys
-
     if sys.platform != "darwin":
-        return
+        pytest.skip("AppKit settings require macOS")
     opened = {"value": False}
 
     def fake_show() -> None:
@@ -87,10 +84,8 @@ def test_show_settings_uses_appkit_on_darwin(monkeypatch) -> None:
 
 
 def test_permission_dialog_uses_appkit_on_darwin(monkeypatch) -> None:
-    import sys
-
     if sys.platform != "darwin":
-        return
+        pytest.skip("AppKit permission dialog requires macOS")
     shown = {"value": False}
     monkeypatch.setattr(
         "voicebridge.ui.macos_ui.show_permission_onboarding",
@@ -103,10 +98,8 @@ def test_permission_dialog_uses_appkit_on_darwin(monkeypatch) -> None:
 
 
 def test_live_preview_and_confirm_preview_on_darwin(monkeypatch) -> None:
-    import sys
-
     if sys.platform != "darwin":
-        return
+        pytest.skip("AppKit preview requires macOS")
     from voicebridge.core.pipeline import PipelineResult
     from voicebridge.ui.live_preview import LivePreview
     from voicebridge.ui.preview_window import confirm_preview
@@ -124,10 +117,8 @@ def test_live_preview_and_confirm_preview_on_darwin(monkeypatch) -> None:
 
 
 def test_macos_context_provider_reads_frontmost_app() -> None:
-    import sys
-
     if sys.platform != "darwin":
-        return
+        pytest.skip("macOS context provider requires AppKit")
     from voicebridge.context.macos_context import MacOSContextProvider
 
     context = MacOSContextProvider().current()
@@ -136,10 +127,8 @@ def test_macos_context_provider_reads_frontmost_app() -> None:
 
 
 def test_tray_notify_on_darwin() -> None:
-    import sys
-
     if sys.platform != "darwin":
-        return
+        pytest.skip("macOS tray path requires darwin")
     from voicebridge.ui.tray import TrayIcon
 
     tray = TrayIcon(lambda: None, lambda: None, lambda: None)

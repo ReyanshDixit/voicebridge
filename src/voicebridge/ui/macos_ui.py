@@ -30,6 +30,7 @@ _WINDOWS: list[Any] = []
 _LOOP_RUNNING = False
 _HALT_TARGET: Any = None
 _SHUTTING_DOWN = False
+_SETTINGS_UI: dict[str, Any] = {}
 
 
 def _retain(obj: Any) -> Any:
@@ -297,7 +298,6 @@ def halt_appkit_loop() -> None:
     app = appkit.NSApplication.sharedApplication()
     _LOOP_RUNNING = False
     app.stop_(None)
-    # NSApplication.run() returns only after the next event is processed.
     event = appkit.NSEvent.otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2_(  # noqa: E501
         appkit.NSEventTypeApplicationDefined,
         (0.0, 0.0),
@@ -421,6 +421,8 @@ class MacOSAvatar:
         self._should_stop = should_stop
         if self._panel is None:
             self.build()
+        if _SETTINGS_UI.get("window") is None:
+            _retain(build_settings_window())
         app = ensure_application()
         classes = _ensure_classes()
         target = classes["ActionTarget"].alloc().initWithCallback_(self._on_tick)
@@ -896,7 +898,7 @@ def build_settings_window() -> Any:
         current.launch_at_login = int(login.state()) == int(appkit.NSControlStateValueOn)
         save_settings(current)
         set_launch_at_login(current.launch_at_login)
-        window.close()
+        window.orderOut_(None)
 
     save_button = appkit.NSButton.alloc().initWithFrame_(foundation.NSMakeRect(24, 24, 160, 40))
     _style_button(save_button, "Save")
@@ -904,11 +906,52 @@ def build_settings_window() -> Any:
     save_button.setTarget_(save_target)
     save_button.setAction_("invoke:")
     content.addSubview_(save_button)
+    _SETTINGS_UI["window"] = window
+    _SETTINGS_UI["target_popup"] = target_popup
+    _SETTINGS_UI["source_buttons"] = source_buttons
+    _SETTINGS_UI["auto"] = auto
+    _SETTINGS_UI["model_popup"] = model_popup
+    _SETTINGS_UI["login"] = login
     return window
 
 
+def sync_settings_window() -> None:
+    window = _SETTINGS_UI.get("window")
+    if window is None:
+        return
+    appkit, _foundation = _load_appkit()
+    settings = load_settings()
+    target_popup = _SETTINGS_UI["target_popup"]
+    selected_target = f"{settings.target_language}  {language_label(settings.target_language)}"
+    target_popup.selectItemWithTitle_(selected_target)
+    selected_sources = set(settings.source_languages)
+    for button, item in zip(_SETTINGS_UI["source_buttons"], WHISPER_LANGUAGES, strict=True):
+        button.setState_(
+            appkit.NSControlStateValueOn
+            if item.code in selected_sources
+            else appkit.NSControlStateValueOff
+        )
+    auto = _SETTINGS_UI["auto"]
+    auto.setState_(
+        appkit.NSControlStateValueOn
+        if settings.source_language_override is None
+        else appkit.NSControlStateValueOff
+    )
+    model_popup = _SETTINGS_UI["model_popup"]
+    selected_model = "whisper  Whisper" if settings.asr_backend == "whisper" else "tinyasr  TinyASR"
+    model_popup.selectItemWithTitle_(selected_model)
+    login = _SETTINGS_UI["login"]
+    login.setState_(
+        appkit.NSControlStateValueOn if settings.launch_at_login else appkit.NSControlStateValueOff
+    )
+
+
 def show_macos_settings() -> None:
-    window = _retain(build_settings_window())
+    window = _SETTINGS_UI.get("window")
+    if window is None:
+        window = _retain(build_settings_window())
+    else:
+        sync_settings_window()
     window.makeKeyAndOrderFront_(None)
     app = ensure_application()
     app.activateIgnoringOtherApps_(True)
