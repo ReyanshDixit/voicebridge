@@ -1,3 +1,6 @@
+import inspect
+import threading
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
@@ -14,6 +17,7 @@ log = get_logger(__name__)
 
 TRANSLATE_TIMEOUT_S = 20.0
 ASR_TIMEOUT_S = 90.0
+DEFAULT_CACHE_MAX_SIZE = 256
 
 
 @dataclass
@@ -39,14 +43,23 @@ class Pipeline:
         translator: TranslationProvider | None,
         translate_timeout_s: float = TRANSLATE_TIMEOUT_S,
         asr_timeout_s: float = ASR_TIMEOUT_S,
+        cache_max_size: int = DEFAULT_CACHE_MAX_SIZE,
+        target_language: str | None = None,
     ) -> None:
         self.asr = asr
         self.lid = lid
         self.translator = translator
         self.translate_timeout_s = translate_timeout_s
         self.asr_timeout_s = asr_timeout_s
+        self.cache_max_size = max(0, int(cache_max_size))
+        self.last_target_language = target_language
+        self._translation_cache: OrderedDict[tuple[str, str, str, str], str] = OrderedDict()
+        self._cache_lock = threading.Lock()
 
-    def warmup(self) -> None:
+    def warmup(self, target_language: str | None = None) -> None:
+        if target_language:
+            self.last_target_language = target_language
+        warm_target = target_language or self.last_target_language
         for component, name in (
             (self.asr, "asr"),
             (self.lid, "lid"),
@@ -56,9 +69,46 @@ class Pipeline:
             if not callable(warmup):
                 continue
             try:
-                warmup()
+                kwargs: dict[str, str] = {}
+                if (
+                    name == "translator"
+                    and warm_target
+                    and _accepts_keyword(warmup, "target_language")
+                ):
+                    kwargs["target_language"] = warm_target
+                warmup(**kwargs)
             except Exception as exc:
                 log.warning("pipeline_warmup_failed", component=name, error=str(exc))
+
+    def _provider_key(self) -> str:
+        translator = self.translator
+        if translator is None:
+            return "none"
+        for attribute in ("provider_name", "name"):
+            value = getattr(translator, attribute, None)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+        return type(translator).__name__
+
+    def _cache_get(self, key: tuple[str, str, str, str]) -> str | None:
+        if self.cache_max_size <= 0:
+            return None
+        with self._cache_lock:
+            value = self._translation_cache.get(key)
+            if value is not None:
+                self._translation_cache.move_to_end(key)
+            return value
+
+    def _cache_put(self, key: tuple[str, str, str, str], value: str) -> None:
+        if self.cache_max_size <= 0 or not value or not key[0]:
+            return
+        if normalize_source_text(value) == normalize_source_text(key[0]):
+            return
+        with self._cache_lock:
+            self._translation_cache[key] = value
+            self._translation_cache.move_to_end(key)
+            while len(self._translation_cache) > self.cache_max_size:
+                self._translation_cache.popitem(last=False)
 
     def apply_source_languages(
         self,
@@ -76,6 +126,33 @@ class Pipeline:
         elif hasattr(self.lid, "allowed_languages"):
             self.lid.allowed_languages = allowed
 
+    def speculate(
+        self,
+        source_text: str,
+        detected_language: str,
+        target_language: str,
+        source_languages: list[str] | tuple[str, ...] | None = None,
+    ) -> str | None:
+        if not source_text or not detected_language:
+            return None
+        self.last_target_language = target_language
+        text = normalize_source_text(source_text)
+        if not text:
+            return None
+        detected = self._refine_language(text, detected_language, None, source_languages)
+        if detected == target_language and not (
+            target_language == "en" and looks_like_hinglish(text)
+        ):
+            return text
+        key = (text, detected, target_language, self._provider_key())
+        cached = self._cache_get(key)
+        if cached is not None:
+            return cached
+        translated, applied = self._translate(text, detected, target_language, b"", 16000)
+        if not applied:
+            return None
+        return translated
+
     def run(
         self,
         pcm: bytes,
@@ -88,6 +165,7 @@ class Pipeline:
     ) -> PipelineResult:
         import time
 
+        self.last_target_language = target_language
         timings: dict[str, float] = {}
         self.apply_source_languages(source_languages, source_language_override)
         if not pcm and not source_text:
@@ -218,9 +296,15 @@ class Pipeline:
         pcm: bytes,
         sample_rate: int,
     ) -> tuple[str, bool]:
+        key = (text, detected, target_language, self._provider_key())
+        cached = self._cache_get(key)
+        if cached is not None:
+            return cached, True
         speech = self._speech_translate(pcm, sample_rate, detected, target_language)
         if speech:
-            return sanitize_translation(text, speech), True
+            translated = sanitize_translation(text, speech)
+            self._cache_put(key, translated)
+            return translated, True
         if self.translator is None:
             return text, False
         try:
@@ -243,7 +327,9 @@ class Pipeline:
         except Exception as exc:
             log.error("pipeline_translate_failed", error=str(exc))
             return text, False
-        return sanitize_translation(text, translated), True
+        result = sanitize_translation(text, translated)
+        self._cache_put(key, result)
+        return result, True
 
     def _speech_translate(
         self,
@@ -338,3 +424,18 @@ class Pipeline:
         if source_languages:
             language = pick_allowed_language(language, source_languages, language)
         return language, used_fallback
+
+
+def _accepts_keyword(callback: object, keyword: str) -> bool:
+    try:
+        signature = inspect.signature(callback)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+    parameters = signature.parameters
+    if any(parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters.values()):
+        return True
+    parameter = parameters.get(keyword)
+    return parameter is not None and parameter.kind in {
+        inspect.Parameter.POSITIONAL_OR_KEYWORD,
+        inspect.Parameter.KEYWORD_ONLY,
+    }
