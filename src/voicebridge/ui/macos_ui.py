@@ -227,6 +227,16 @@ def track_window(window: Any) -> Any:
     return window
 
 
+def _native_array_items(items: Any) -> list[Any]:
+    if items is None:
+        return []
+    count = getattr(items, "count", None)
+    item_at = getattr(items, "objectAtIndex_", None)
+    if callable(count) and callable(item_at):
+        return [item_at(index) for index in range(int(count()))]
+    return list(items)
+
+
 def shutdown_appkit() -> None:
     global _SHUTTING_DOWN, _LOOP_RUNNING
     if _SHUTTING_DOWN or not appkit_available():
@@ -244,7 +254,7 @@ def shutdown_appkit() -> None:
     _TIMERS.clear()
     appkit, _foundation = _load_appkit()
     app = appkit.NSApplication.sharedApplication()
-    for window in list(app.windows() or []):
+    for window in _native_array_items(app.windows()):
         try:
             window.orderOut_(None)
         except Exception:
@@ -266,12 +276,12 @@ def finalize_appkit() -> None:
     if not foundation.NSThread.isMainThread():
         return
     app = _appkit.NSApplication.sharedApplication()
-    for window in list(app.windows() or []):
+    for window in _native_array_items(app.windows()):
         try:
             content = window.contentView()
             if content is None:
                 continue
-            for view in list(content.subviews() or []):
+            for view in _native_array_items(content.subviews()):
                 if hasattr(view, "setTarget_"):
                     view.setTarget_(None)
         except Exception:

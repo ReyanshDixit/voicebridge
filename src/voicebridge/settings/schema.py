@@ -1,6 +1,6 @@
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from voicebridge.languages import (
     DEFAULT_FAVORITES,
@@ -11,6 +11,8 @@ from voicebridge.languages import (
 
 
 class Settings(BaseModel):
+    model_config = ConfigDict(extra="ignore", validate_assignment=True)
+
     schema_version: int = 2
     enabled: bool = False
     target_language: str = "en"
@@ -151,7 +153,3 @@ class Settings(BaseModel):
             if name and name not in cleaned:
                 cleaned.append(name)
         return cleaned
-
-    class Config:
-        extra = "ignore"
-        validate_assignment = True

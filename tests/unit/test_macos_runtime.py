@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from voicebridge.logging_setup import default_log_file
 from voicebridge.platform.instance_lock import InstanceLock
 from voicebridge.platform.settings_urls import PERMISSION_PANES, open_permission_pane
@@ -145,3 +147,55 @@ def test_tray_notify_on_darwin() -> None:
     tray.notify("VoiceBridge", "permissions")
     tray.stop()
     assert tray._icon is None
+
+
+@pytest.mark.parametrize("operation", ["shutdown", "finalize"])
+def test_appkit_cleanup_uses_native_indexing(monkeypatch, operation) -> None:
+    from types import SimpleNamespace
+
+    from voicebridge.ui import macos_ui
+
+    class NativeArray:
+        def __init__(self, *items):
+            self.items = items
+            self.objectAtIndex_ = self.object_at_index
+
+        def count(self):
+            return len(self.items)
+
+        def object_at_index(self, index):
+            return self.items[index]
+
+        def __iter__(self):
+            raise TypeError("'NSWindow' object is not iterable")
+
+    events = []
+    view = SimpleNamespace(setTarget_=lambda target: events.append(("target", target)))
+    content = SimpleNamespace(subviews=lambda: NativeArray(view))
+    window = SimpleNamespace(
+        contentView=lambda: content,
+        orderOut_=lambda sender: events.append(("window", sender)),
+    )
+    app = SimpleNamespace(windows=lambda: NativeArray(window))
+    timer = SimpleNamespace(invalidate=lambda: events.append(("timer", None)))
+    status_item = object()
+    status_bar = SimpleNamespace(removeStatusItem_=lambda item: events.append(("status", item)))
+    appkit = SimpleNamespace(
+        NSApplication=SimpleNamespace(sharedApplication=lambda: app),
+        NSStatusBar=SimpleNamespace(systemStatusBar=lambda: status_bar),
+    )
+    foundation = SimpleNamespace(NSThread=SimpleNamespace(isMainThread=lambda: True))
+    monkeypatch.setattr(macos_ui, "appkit_available", lambda: True)
+    monkeypatch.setattr(macos_ui, "_load_appkit", lambda: (appkit, foundation))
+    monkeypatch.setattr(macos_ui, "_TIMERS", [timer])
+    monkeypatch.setattr(macos_ui, "_WINDOWS", [window])
+    monkeypatch.setattr(macos_ui, "_STATUS_ITEMS", [status_item])
+    monkeypatch.setattr(macos_ui, "_SHUTTING_DOWN", False)
+    if operation == "shutdown":
+        macos_ui.shutdown_appkit()
+        assert events == [("timer", None), ("window", None), ("status", status_item)]
+        assert macos_ui._TIMERS == macos_ui._STATUS_ITEMS == []
+    else:
+        macos_ui.finalize_appkit()
+        assert events == [("target", None)]
+        assert macos_ui._TIMERS == macos_ui._WINDOWS == macos_ui._STATUS_ITEMS == []

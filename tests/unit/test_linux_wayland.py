@@ -41,3 +41,20 @@ def test_linux_startup_path_survives_pure_wayland(monkeypatch: pytest.MonkeyPatc
     assert isinstance(injector, LinuxInjector)
     with pytest.raises(RuntimeError, match="Wayland"):
         injector.inject("hello", Context())
+
+
+def test_pure_wayland_refuses_desktop_operations_before_touching_input(monkeypatch) -> None:
+    monkeypatch.setattr("voicebridge.platform.detector.sys.platform", "linux")
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.setenv("XDG_SESSION_TYPE", "wayland")
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("pure Wayland must not access X11 input APIs")
+
+    monkeypatch.setattr("voicebridge.focus.linux.subprocess.check_output", unexpected)
+    monkeypatch.setattr("voicebridge.injection.linux_injector.pyperclip.copy", unexpected)
+    monkeypatch.setattr(LinuxInjector, "_ensure_keyboard", unexpected)
+    assert not LinuxFocusDetector().snapshot().editable
+    with pytest.raises(RuntimeError, match="Wayland"):
+        LinuxInjector().inject("private test text", Context())

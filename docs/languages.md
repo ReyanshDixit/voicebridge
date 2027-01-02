@@ -40,3 +40,5 @@ These paths were checked in this repository's automated tests or local eval runs
 - Argos MiniSBD runtime configuration
 
 Other Argos pairs are listed because the package index publishes them. They are not each verified here. Install the needed Argos packages before relying on a pair in production.
+
+For the tested Intel macOS Python 3.12 configuration, the translation extra selects Argos 1.11.0 and CTranslate2 4.9.5, the wheel pair verified by the hosted Intel en-hi smoke test. Install with `pip install -e ".[asr,whisper,translate,macos]"` and then `voicebridge download-models`. Without Whisper, Hindi speech is unsupported; with Whisper, mixed-language recognition is not a guarantee of word-for-word Hinglish accuracy.
