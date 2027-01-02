@@ -148,7 +148,12 @@ def _run_app_locked() -> None:
     )
     lid = LanguageIdentifier(backend=backend)
     translator = _build_translator(settings)
-    pipeline = Pipeline(asr=asr, lid=lid, translator=translator)
+    pipeline = Pipeline(
+        asr=asr,
+        lid=lid,
+        translator=translator,
+        target_language=settings.target_language,
+    )
     detector = create_focus_detector(settings.focus_allowlist)
     injector = GuardedInjector(_build_injector(), detector)
     context = _build_context()
