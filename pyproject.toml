@@ -39,9 +39,14 @@ dependencies = [
 [project.optional-dependencies]
 asr = ["tinyasr>=0.3.0; python_version>='3.12'", "huggingface-hub>=0.23"]
 whisper = ["faster-whisper>=1.0.0", "huggingface-hub>=0.23"]
-translate = ["argostranslate>=1.9"]
+translate = [
+    "argostranslate>=1.9",
+    "argostranslate==1.11.0; sys_platform == 'darwin' and platform_machine == 'x86_64' and python_version == '3.12'",
+    "ctranslate2==4.9.5; sys_platform == 'darwin' and platform_machine == 'x86_64' and python_version == '3.12'",
+]
 nllb = ["transformers>=4.40", "sentencepiece>=0.2", "torch>=2.2"]
 macos = [
+    "pyobjc-core>=10,<13; sys_platform == 'darwin' and platform_machine == 'x86_64'",
     "pyobjc-framework-ApplicationServices>=10.0; sys_platform=='darwin'",
     "pyobjc-framework-Cocoa>=10.0; sys_platform=='darwin'",
     "pyobjc-framework-Quartz>=10.0; sys_platform=='darwin'",

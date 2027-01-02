@@ -31,11 +31,11 @@ On Windows install `.[asr,whisper,translate,windows]` instead of the macOS extra
 | Linux | `pip install -e ".[dev]"` plus `xvfb`, `python3-tk`, and `xdotool` | `xvfb-run -a pytest --cov=voicebridge --cov-fail-under=75` |
 | macOS | `pip install -e ".[dev,macos]"` | `pytest --cov=voicebridge --cov-fail-under=75` |
 
-`voicebridge run` starts the floating Tk avatar on Windows and Linux. On macOS it starts the AppKit avatar. Linux focus detection and text injection need an X11 session. A Wayland session without `DISPLAY` logs a clear error and skips those desktop actions.
+`voicebridge run` starts the floating Tk avatar on Windows and Linux. On macOS it starts the AppKit avatar. Linux is a development/X11 target only. Native Wayland focus detection and injection are out of scope; a session without `DISPLAY` fails closed, without reading the active window or sending paste keys. XWayland is limited to X11-visible apps and is not native Wayland support.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full per-OS commands.
 
-The `asr` extra requires Python 3.12 or newer because TinyASR 0.3 publishes wheels for that runtime.
+Use Python 3.12 for the full speech and translation workflow. Python 3.10–3.12 is the base-package test matrix; TinyASR 0.3 needs 3.12 or newer.
 The `whisper` extra installs faster-whisper and is required for Hindi and other languages outside TinyASR's English, Spanish, Italian, and Portuguese set.
 
 On first run, grant microphone access. macOS also needs Accessibility and Input Monitoring.
@@ -126,8 +126,25 @@ At startup the app checks all three. If any are missing, it shows a dialog and a
 
 Focus detection details are in [docs/focus.md](docs/focus.md). Telegram Desktop may not expose its composer as a standard text area, so the allowlist fallback is used.
 
+## Tested support and release status
+
+| Environment | Automated coverage | Release qualification |
+| --- | --- | --- |
+| macOS Intel / Apple Silicon, Python 3.10–3.12 | Unit and AppKit loop matrix; unsigned app build | Physical microphone and permission grants, signed/notarized app and installed desktop injection pending |
+| Windows x64, Python 3.10–3.12 | Unit matrix and Notepad UI Automation fixture | Signed binary and clean installed physical-device workflow pending |
+| Linux/X11, Python 3.10–3.12 | Unit matrix and Xvfb UI | Development scope, not a native Wayland desktop product |
+| Python 3.12 model extras | Wheel install and recorded English/Hindi eval matrix; Intel Argos en-hi smoke | Real-time microphone and mixed-language accuracy depend on device and model |
+
+The Intel macOS Python 3.12 translation extra uses the tested Argos 1.11.0 / CTranslate2 4.9.5 combination. Intel PyObjC uses a matched 12.x dependency family because the 13.x CoreMedia wheel can fail to load on Intel. The installer installs the speech and translation extras, then downloads models; Hindi needs faster-whisper and its downloaded model. Argos language pairs require an installed translation package, with user consent for downloads. See [Language coverage](docs/languages.md).
+
+No signed or notarized release has been qualified. The unsigned CI artifacts are build checks, not proof of a distributable app. The release checklist below must pass before publishing a release.
+
+- Clean install the built wheel and run the model setup and recorded-speech evaluation on each supported OS/architecture.
+- On physical Macs, personally grant Microphone, Accessibility and Input Monitoring, restart, verify real speech and insertion in a harmless editor, then deny/revoke permissions and verify that the microphone and injection stop safely.
+- On Windows, verify actual microphone input and editable-field injection, including password-field rejection and focus changes. On Linux, verify only the supported X11 scope.
+- Build and sign each macOS architecture with an authorized Developer ID Application identity, notarize with `notarytool`, staple and verify via `codesign --verify --deep --strict` and `spctl --assess --type execute`. Check Windows code signing and installation separately. Signing/notarization require the maintainer's legitimate credentials; CI's unsigned builds do not qualify.
+- Retain exact commit, artifact checksums, OS/Python versions and observed results. Do not publish a tag or release until the above release checks pass.
+
 ## License
 
 MIT
-
-Note: argostranslate requires Python 3.10-3.12. On Intel macOS, ctranslate2 wheels only exist for older argostranslate versions; use Python 3.12 or an older argostranslate pin there.
