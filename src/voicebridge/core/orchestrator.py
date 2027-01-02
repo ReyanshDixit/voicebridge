@@ -19,6 +19,11 @@ from voicebridge.logging_setup import get_logger
 log = get_logger(__name__)
 
 EVENT_QUEUE_MAXSIZE = 32
+STATE_STAGE_LABELS: dict[State, str] = {
+    State.LISTENING: "Listening",
+    State.TRANSCRIBING: "Transcribing",
+    State.TRANSLATING: "Translating",
+}
 
 
 def confirm_preview(result: PipelineResult) -> str | None:
@@ -48,6 +53,7 @@ class Orchestrator:
         focus_detector: FocusDetector | None = None,
         on_partial: Callable[[str], None] | None = None,
         on_state: Callable[[State], None] | None = None,
+        on_stage: Callable[[str], None] | None = None,
     ) -> None:
         self.capture = capture
         self.vad = vad
@@ -58,6 +64,8 @@ class Orchestrator:
         self.focus_detector = focus_detector
         self.on_partial = on_partial
         self.on_state = on_state
+        self.on_stage = on_stage
+        self._live_preview: object | None = None
         self.state = StateMachine()
         self._running = False
         self._busy = False
@@ -73,12 +81,28 @@ class Orchestrator:
         return self._busy
 
     def _notify_state(self, previous: State, target: State) -> None:
-        if self.on_state is None:
+        if self.on_state is not None:
+            try:
+                self.on_state(target)
+            except Exception as exc:
+                log.warning("state_callback_failed", error=str(exc))
+        self._notify_stage(STATE_STAGE_LABELS.get(target))
+
+    def _notify_stage(self, label: str | None) -> None:
+        if label is None:
             return
-        try:
-            self.on_state(target)
-        except Exception as exc:
-            log.warning("state_callback_failed", error=str(exc))
+        if self.on_stage is not None:
+            try:
+                self.on_stage(label)
+            except Exception as exc:
+                log.warning("stage_callback_failed", error=str(exc))
+        live = self._live_preview
+        setter = getattr(live, "set_stage", None)
+        if callable(setter):
+            try:
+                setter(label)
+            except Exception as exc:
+                log.warning("live_stage_update_failed", error=str(exc))
 
     async def start(self) -> None:
         self._running = True
@@ -268,70 +292,81 @@ class Orchestrator:
             from voicebridge.ui.live_preview import LivePreview
 
             live = LivePreview(language=settings.target_language or "en")
+            self._live_preview = live
             live.start()
-        self.capture.start()
         try:
-            pcm = await self._record_until_silence(asr=asr, live=live)
-        finally:
-            self.capture.stop()
-            if live is not None:
-                live.close()
-        if asr is not None and callable(getattr(asr, "finish_live", None)):
+            self.capture.start()
             try:
-                streamed_text = asr.finish_live()
-                detected_language = (
-                    settings.source_language_override
-                    or getattr(asr, "last_language", None)
-                    or detected_language
-                )
-            except Exception as exc:
-                log.warning("asr_live_finish_failed", error=str(exc))
-                streamed_text = None
-        if self._cancel.is_set() or not self._focus_still_valid():
-            self._transition(State.IDLE)
-            return
-        if not pcm:
-            log.info("empty_recording_skipped")
-            self._transition(State.IDLE)
-            return
-        self._transition(State.TRANSCRIBING)
-        loop = asyncio.get_running_loop()
-        result = await loop.run_in_executor(
-            None,
-            lambda: self.pipeline.run(
-                pcm=pcm,
-                sample_rate=self.capture.sample_rate,
-                target_language=settings.target_language,
-                source_language_override=settings.source_language_override,
-                source_text=streamed_text or None,
-                detected_language=detected_language,
-                source_languages=source_languages,
-            ),
-        )
-        if self._cancel.is_set() or not self._focus_still_valid():
-            self._transition(State.IDLE)
-            return
-        if result.translation_applied:
-            self._transition(State.TRANSLATING)
-        if result.language_fallback:
-            log.warning(
-                "language_id_fallback",
-                language=result.source_language,
+                pcm = await self._record_until_silence(asr=asr, live=live)
+            finally:
+                self.capture.stop()
+            if asr is not None and callable(getattr(asr, "finish_live", None)):
+                try:
+                    streamed_text = asr.finish_live()
+                    detected_language = (
+                        settings.source_language_override
+                        or getattr(asr, "last_language", None)
+                        or detected_language
+                    )
+                except Exception as exc:
+                    log.warning("asr_live_finish_failed", error=str(exc))
+                    streamed_text = None
+            if self._cancel.is_set() or not self._focus_still_valid():
+                self._transition(State.IDLE)
+                return
+            if not pcm:
+                log.info("empty_recording_skipped")
+                self._transition(State.IDLE)
+                return
+            self._transition(State.TRANSCRIBING)
+            loop = asyncio.get_running_loop()
+            result = await loop.run_in_executor(
+                None,
+                lambda: self.pipeline.run(
+                    pcm=pcm,
+                    sample_rate=self.capture.sample_rate,
+                    target_language=settings.target_language,
+                    source_language_override=settings.source_language_override,
+                    source_text=streamed_text or None,
+                    detected_language=detected_language,
+                    source_languages=source_languages,
+                ),
             )
-        final_text = await self._resolve_preview(result, settings)
-        if final_text is None or self._cancel.is_set() or not self._focus_still_valid():
+            if self._cancel.is_set() or not self._focus_still_valid():
+                self._transition(State.IDLE)
+                return
+            if result.translation_applied:
+                self._transition(State.TRANSLATING)
+            if result.language_fallback:
+                log.warning(
+                    "language_id_fallback",
+                    language=result.source_language,
+                )
+            self._close_live_preview(live)
+            live = None
+            final_text = await self._resolve_preview(result, settings)
+            if final_text is None or self._cancel.is_set() or not self._focus_still_valid():
+                self._transition(State.IDLE)
+                return
+            current = self._current_focus()
+            if current is not None and not should_inject(current, self._session_target):
+                log.info("injection_skipped_target_changed")
+                self._transition(State.IDLE)
+                return
+            self._transition(State.INJECTING)
+            ctx = self.context.current()
+            await loop.run_in_executor(None, self.injector.inject, final_text, ctx)
+            self._injected.append(final_text)
             self._transition(State.IDLE)
-            return
-        current = self._current_focus()
-        if current is not None and not should_inject(current, self._session_target):
-            log.info("injection_skipped_target_changed")
-            self._transition(State.IDLE)
-            return
-        self._transition(State.INJECTING)
-        ctx = self.context.current()
-        await loop.run_in_executor(None, self.injector.inject, final_text, ctx)
-        self._injected.append(final_text)
-        self._transition(State.IDLE)
+        finally:
+            if live is not None:
+                self._close_live_preview(live)
+            self._live_preview = None
+
+    def _close_live_preview(self, live: object) -> None:
+        close = getattr(live, "close", None)
+        if callable(close):
+            close()
 
     async def _record_until_silence(self, asr=None, live=None) -> bytes:
         loop = asyncio.get_event_loop()

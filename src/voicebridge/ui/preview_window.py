@@ -4,7 +4,46 @@ import tempfile
 from pathlib import Path
 
 from voicebridge.core.pipeline import PipelineResult
+from voicebridge.languages import language_label
 from voicebridge.ui.fonts import apply_script_font
+
+
+def language_summary(result: PipelineResult) -> str:
+    code = str(getattr(result, "source_language", "") or "").strip()
+    if not code:
+        return ""
+    label = language_label(code)
+    confidence = getattr(result, "language_confidence", None)
+    summary = f"Detected language: {label}"
+    if isinstance(confidence, (int, float)) and not isinstance(confidence, bool):
+        percent = max(0, min(100, round(float(confidence) * 100)))
+        summary = f"{summary} — {percent}% confidence"
+    if getattr(result, "language_fallback", False):
+        summary = f"{summary} (auto-detect fallback)"
+    return summary
+
+
+def timing_summary(result: PipelineResult) -> str:
+    timings = getattr(result, "timings", None) or {}
+    parts: list[str] = []
+    labels = (
+        ("asr", "ASR (speech recognition)"),
+        ("lid", "LID (language detection)"),
+        ("translate", "Translate"),
+    )
+    for key, label in labels:
+        value = timings.get(key)
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            continue
+        parts.append(f"{label}: {max(0, round(float(value) * 1000))} ms")
+    if not parts:
+        return ""
+    return "Timing — " + " · ".join(parts)
+
+
+def preview_detail_lines(result: PipelineResult) -> list[str]:
+    lines = [language_summary(result), timing_summary(result)]
+    return [line for line in lines if line]
 
 
 def _legacy_preview_paths() -> tuple[Path, Path]:
@@ -59,8 +98,11 @@ def _run_preview(result: PipelineResult) -> str | None:
     if result.language_fallback:
         ttk.Label(
             frame,
-            text=f"Language detection fell back to {result.source_language}",
+            text=f"Language detection fell back to {language_label(result.source_language)}",
         ).pack(anchor="w", pady=(0, 8))
+
+    for line in preview_detail_lines(result):
+        ttk.Label(frame, text=line).pack(anchor="w", pady=(0, 4))
 
     ttk.Label(frame, text="Source").pack(anchor="w")
     source_text = tk.Text(frame, height=4)
