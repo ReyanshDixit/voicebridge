@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 
@@ -254,11 +255,15 @@ def intersect_languages(
     return tuple(code for code in selected if code in supported_set)
 
 
+MIN_SWITCH_CONFIDENCE = 0.15
+
+
 def pick_allowed_language(
     detected: str | None,
     allowed: list[str] | tuple[str, ...] | None,
     fallback: str,
     probabilities: list[tuple[str, float]] | tuple[tuple[str, float], ...] | None = None,
+    min_confidence: float = MIN_SWITCH_CONFIDENCE,
 ) -> str:
     selected = normalize_language_codes(allowed)
     detected_code = (detected or "").strip().lower() or None
@@ -274,7 +279,9 @@ def pick_allowed_language(
         ]
         if ranked:
             ranked.sort(key=lambda item: item[1], reverse=True)
-            return ranked[0][0]
+            candidate, score = ranked[0]
+            if score >= min_confidence:
+                return candidate
     fallback_code = (fallback or "").strip().lower()
     if fallback_code in selected:
         return fallback_code
@@ -306,11 +313,32 @@ HINGLISH_MARKERS: tuple[str, ...] = (
 )
 
 
+DEVANAGARI_RE = re.compile("[\u0900-\u097f]")
+_HINGLISH_RE = re.compile(
+    r"(?<!\w)(?:" + "|".join(re.escape(marker) for marker in HINGLISH_MARKERS) + r")(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def contains_devanagari(text: str) -> bool:
+    return bool(text) and DEVANAGARI_RE.search(text) is not None
+
+
 def looks_like_hinglish(text: str) -> bool:
-    tokens = [part.strip(".,!?;:").lower() for part in (text or "").split() if part.strip()]
-    if len(tokens) < 2:
+    if not text or contains_devanagari(text):
         return False
-    if any("\u0900" <= char <= "\u097f" for char in text or ""):
-        return False
-    hits = sum(1 for token in tokens if token in HINGLISH_MARKERS)
-    return hits >= 2
+    return len(_HINGLISH_RE.findall(text)) >= 2
+
+
+def fast_text_language(text: str | None, target_language: str) -> tuple[str, str] | None:
+    """Return (language_code, reason) when text alone is enough to skip model LID."""
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return None
+    if contains_devanagari(cleaned):
+        return "hi", "devanagari"
+    if looks_like_hinglish(cleaned):
+        return "hi", "hinglish"
+    if cleaned.isascii() and target_language == "en":
+        return "en", "ascii_target_en"
+    return None

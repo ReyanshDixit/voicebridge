@@ -15,6 +15,7 @@ class LanguageDetection:
     language: str
     fallback: bool
     reason: str = ""
+    confidence: float | None = None
 
 
 class LanguageIdentifier:
@@ -129,14 +130,36 @@ class LanguageIdentifier:
             self._fallback_language(),
             self._last_probs,
         )
+        reason = "detected"
         if self.allowed_languages and constrained != language:
+            reason = "constrained"
             log.info(
                 "language_id_constrained",
                 detected=language,
                 language=constrained,
                 allowed=list(self.allowed_languages),
             )
-        return LanguageDetection(language=constrained, fallback=False)
+        confidence = self._confidence_for(constrained)
+        return LanguageDetection(
+            language=constrained,
+            fallback=False,
+            reason=reason,
+            confidence=confidence,
+        )
+
+    def _confidence_for(self, language: str) -> float | None:
+        code = (language or "").strip().lower()
+        if not code:
+            return None
+        for candidate, score in self._last_probs:
+            if str(candidate).strip().lower() != code:
+                continue
+            try:
+                value = float(score)
+            except (TypeError, ValueError):
+                return None
+            return max(0.0, min(1.0, value))
+        return None
 
     def _fallback_language(self) -> str:
         return pick_allowed_language(
@@ -158,6 +181,7 @@ class LanguageIdentifier:
         model = self._model
         if model is None:
             return None
+        self._last_probs = []
         allowed = intersect_languages(self.allowed_languages, TINYLID_LANGUAGES)
         if hasattr(model, "stream"):
             language = None
@@ -181,11 +205,13 @@ class LanguageIdentifier:
                         break
                     for event in stream.push(chunk):
                         code = getattr(event, "code", None)
+                        self._capture_event_probs(event)
                         if code:
                             language = str(code)
                     offset += max_chunk
                 for event in stream.finish():
                     code = getattr(event, "code", None)
+                    self._capture_event_probs(event)
                     if code:
                         language = str(code)
             return language
@@ -201,6 +227,11 @@ class LanguageIdentifier:
         if isinstance(probs, dict):
             self._last_probs = [(str(code), float(score)) for code, score in probs.items()]
         return getattr(result, "language", None) or str(result)
+
+    def _capture_event_probs(self, event: Any) -> None:
+        probs = getattr(event, "probabilities", None) or getattr(event, "probs", None)
+        if isinstance(probs, dict):
+            self._last_probs = [(str(code), float(score)) for code, score in probs.items()]
 
     def _detect_with_whisper(self, pcm: bytes, sample_rate: int) -> str | None:
         if sample_rate != 16000:
