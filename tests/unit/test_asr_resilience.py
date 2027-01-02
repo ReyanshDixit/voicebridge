@@ -274,9 +274,11 @@ def test_tinyasr_assets_and_cache_errors(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(
         tiny.importlib,
         "import_module",
-        lambda name: (_ for _ in ()).throw(RuntimeError("no assets"))
-        if name in {"tinyasr._models", "importlib.resources"}
-        else __import__(name),
+        lambda name: (
+            (_ for _ in ()).throw(RuntimeError("no assets"))
+            if name in {"tinyasr._models", "importlib.resources"}
+            else __import__(name)
+        ),
     )
     with pytest.raises(ASRError, match="pins"):
         tiny._tinyasr_assets()
@@ -505,8 +507,14 @@ def test_install_argosmodel_avoids_translate_import(tmp_path: Path, monkeypatch)
 def test_real_argos_runtime_translates() -> None:
     pytest.importorskip("argostranslate")
     pytest.importorskip("ctranslate2")
+    import argostranslate.package as packages
+
+    from voicebridge.translation.argos_provider import ArgosProvider
     from voicebridge.translation.argos_runtime import get_argos_engine
 
+    installed = {(pkg.from_code, pkg.to_code) for pkg in packages.get_installed_packages()}
+    if ("en", "hi") not in installed or ("hi", "en") not in installed:
+        ArgosProvider(allow_download=True).translate("hello", "en", "hi")
     engine = get_argos_engine()
     translated = engine.translate("hello", "en", "hi")
     assert translated.strip()

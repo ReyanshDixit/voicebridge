@@ -1,7 +1,6 @@
 from pathlib import Path
 from types import SimpleNamespace
 
-import numpy as np
 import pytest
 
 from voicebridge.asr.whisper_engine import (
@@ -35,9 +34,11 @@ def test_whisper_available_false_without_extra(monkeypatch) -> None:
     monkeypatch.setattr(
         whisper.importlib,
         "import_module",
-        lambda name: (_ for _ in ()).throw(ImportError("missing"))
-        if name == "faster_whisper"
-        else __import__(name),
+        lambda name: (
+            (_ for _ in ()).throw(ImportError("missing"))
+            if name == "faster_whisper"
+            else __import__(name)
+        ),
     )
     assert whisper_available() is False
 
@@ -91,9 +92,11 @@ def test_download_whisper_requires_hub(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(
         whisper.importlib,
         "import_module",
-        lambda name: (_ for _ in ()).throw(ImportError("no hub"))
-        if name == "huggingface_hub"
-        else __import__(name),
+        lambda name: (
+            (_ for _ in ()).throw(ImportError("no hub"))
+            if name == "huggingface_hub"
+            else __import__(name)
+        ),
     )
     with pytest.raises(WhisperError, match="huggingface-hub"):
         download_whisper_model(tmp_path)
@@ -106,9 +109,11 @@ def test_whisper_ensure_warmup_detect_and_translate(monkeypatch, tmp_path: Path)
     monkeypatch.setattr(
         whisper.importlib,
         "import_module",
-        lambda name: SimpleNamespace(WhisperModel=FakeWhisperModel)
-        if name == "faster_whisper"
-        else __import__(name),
+        lambda name: (
+            SimpleNamespace(WhisperModel=FakeWhisperModel)
+            if name == "faster_whisper"
+            else __import__(name)
+        ),
     )
     monkeypatch.setattr(whisper, "verify_whisper_dir", lambda target: None)
     engine = WhisperEngine(model_path=tmp_path, allowed_languages=("en", "hi"))
@@ -136,9 +141,11 @@ def test_whisper_ensure_missing_extra(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(
         whisper.importlib,
         "import_module",
-        lambda name: (_ for _ in ()).throw(ImportError("missing"))
-        if name == "faster_whisper"
-        else __import__(name),
+        lambda name: (
+            (_ for _ in ()).throw(ImportError("missing"))
+            if name == "faster_whisper"
+            else __import__(name)
+        ),
     )
     engine = WhisperEngine(model_path=tmp_path)
     with pytest.raises(WhisperError, match="not installed"):
@@ -167,4 +174,3 @@ def test_whisper_single_allowed_language() -> None:
     engine.language = None
     engine.allowed_languages = ()
     assert engine._candidate_language(pcm, None) is None
-    assert isinstance(np.zeros(1), np.ndarray)

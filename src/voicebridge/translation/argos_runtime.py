@@ -23,7 +23,7 @@ def install_stanza_stub() -> None:
     def _unavailable(*_args: Any, **_kwargs: Any) -> Any:
         raise RuntimeError("stanza is disabled; VoiceBridge translates with MiniSBD or CTranslate2")
 
-    stub.Pipeline = _unavailable  # type: ignore[attr-defined]
+    stub.__dict__["Pipeline"] = _unavailable
     sys.modules["stanza"] = stub
 
 
